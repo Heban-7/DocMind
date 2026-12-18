@@ -184,7 +184,7 @@ function DocumentView({ docId }: { docId: string }) {
                   type="button"
                   onClick={start}
                   disabled={!schema || starting || running || doc?.status !== "indexed"}
-                  className="px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-bold disabled:opacity-40"
+                  className="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-bold disabled:opacity-40"
                   title={doc?.status !== "indexed" ? "The document is still being read" : undefined}
                 >
                   {running ? "Reading the fields…" : sameSchema ? "Read again" : "Read the fields"}
@@ -288,13 +288,13 @@ function FieldsTable({
                 <td className="py-2 pr-2 tabular-nums">
                   {formatValue(f)}
                   {f.printed && String(f.printed) !== formatValue(f) && (
-                    <span className="block text-[11px] text-slate-400">printed “{f.printed}”</span>
+                    <span className="block text-[11px] text-slate-600 dark:text-slate-400">printed “{f.printed}”</span>
                   )}
                 </td>
                 <td className="py-2 pr-2">{f.page ?? "—"}</td>
                 <td className="py-2 pr-2">
                   <StatusChip status={f.status} />
-                  <span className="block text-[10px] text-slate-400 mt-0.5">{Math.round(f.confidence * 100)}% sure</span>
+                  <span className="block text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{Math.round(f.confidence * 100)}% sure</span>
                 </td>
                 <td className="py-2">
                   <ReviewActions docId={docId} field={f} schema={extraction.schema} onSaved={onSaved} />

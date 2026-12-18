@@ -105,7 +105,8 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
         aria-expanded={open}
-        className="flex items-center gap-xs px-2.5 py-1 text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors rounded-lg hover:bg-slate-200/50 dark:hover:bg-white/10 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60"
+        aria-label={`Model: ${active?.label || "default"}. Change the model`}
+        className="flex items-center gap-xs px-2.5 py-1.5 text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors rounded-lg hover:bg-slate-200/50 dark:hover:bg-white/10 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60"
         title="Choose the model that writes the answer"
       >
         <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">smart_toy</span>
@@ -118,10 +119,10 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
           ref={box}
           role="dialog"
           aria-label="Choose a model"
-          className="absolute bottom-12 left-0 w-[23rem] max-h-[65vh] overflow-y-auto bg-white dark:bg-[#0e1329] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-2xl z-50 fade-in"
+          className="fixed inset-x-4 bottom-32 sm:absolute sm:inset-x-auto sm:left-0 sm:bottom-12 sm:w-[23rem] max-h-[65vh] overflow-y-auto bg-white dark:bg-[#0e1329] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-2xl z-50 fade-in"
         >
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
-            <span className="text-xs uppercase font-bold text-slate-500">Model for answers</span>
+            <span className="text-xs uppercase font-bold text-slate-600 dark:text-slate-400">Model for answers</span>
             <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-bold">
               {budgetReached ? "budget reached" : `${models.filter((m) => m.available).length} available`}
             </span>
@@ -135,7 +136,7 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
 
           {providers.map((provider) => (
             <section key={provider} className="mb-3 last:mb-0" aria-label={provider}>
-              <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1 mb-1">{provider}</h3>
+              <h3 className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-1 mb-1">{provider}</h3>
               <ul className="space-y-1">
                 {models
                   .filter((m) => m.provider === provider)
@@ -193,7 +194,7 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
             </section>
           ))}
           {catalog?.prices_checked_on && (
-            <p className="text-[10px] text-slate-400 px-1 pt-1 border-t border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 px-1 pt-1 border-t border-slate-200 dark:border-slate-800">
               Prices as of {catalog.prices_checked_on}, from each provider&apos;s pricing page.
               {catalog.typical_answer_tokens
                 ? ` A typical answer reads ${catalog.typical_answer_tokens.input.toLocaleString()} tokens and writes ${catalog.typical_answer_tokens.output}.`

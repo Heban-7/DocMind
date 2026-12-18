@@ -50,11 +50,12 @@ export default function AppShell({ title, actions, children }: { title: string; 
                   href={l.href}
                   aria-current={active ? "page" : undefined}
                   className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm whitespace-nowrap ${
-                    active ? "bg-primary/10 text-primary font-bold" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    active ? "bg-primary/10 text-primary font-bold" : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{l.icon}</span>
-                  {l.label}
+                  {/* icons only on phones; the word stays for screen readers */}
+                  <span className="sr-only sm:not-sr-only">{l.label}</span>
                 </Link>
               );
             })}
@@ -63,7 +64,7 @@ export default function AppShell({ title, actions, children }: { title: string; 
             type="button"
             onClick={logout}
             aria-label="Sign out"
-            className="ml-auto text-sm text-slate-500 hover:text-red-600 flex items-center gap-1 shrink-0"
+            className="ml-auto text-sm text-slate-600 dark:text-slate-400 hover:text-red-700 flex items-center gap-1 shrink-0 p-1.5 rounded-lg"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
             <span className="hidden sm:inline">Sign out</span>
@@ -72,7 +73,7 @@ export default function AppShell({ title, actions, children }: { title: string; 
       </header>
       <main className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h1 className="text-2xl font-bold">{title}</h1>
+          <h1 className="text-2xl font-bold min-w-0 [overflow-wrap:anywhere]">{title}</h1>
           {actions}
         </div>
         {children}

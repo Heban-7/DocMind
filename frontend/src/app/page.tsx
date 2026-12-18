@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -81,13 +82,7 @@ export default function LandingPage() {
   const { isAuthenticated } = useAuth();
   const [currentHeroIndex, setCurrentHeroIndex] = useState(0);
 
-  // Auto-play horizontal image slide every 5 seconds
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentHeroIndex((prev) => (prev + 1) % heroImages.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
+  // no autoplay: slides change only when the reader asks (WCAG 2.2.2)
 
   const handleTryRefinery = () => {
     if (isAuthenticated) {
@@ -111,7 +106,7 @@ export default function LandingPage() {
             </span>
           </div>
           <div className="parallax-target">
-            <h1 className="font-display text-display text-slate-900 dark:text-white max-w-4xl mx-auto mb-lg tracking-tight">
+            <h1 className="font-display text-4xl sm:text-display text-slate-900 dark:text-white max-w-4xl mx-auto mb-lg tracking-tight">
               Transform Unstructured Document Chaos into Auditable Intelligence.
             </h1>
             <p className="font-body-lg text-body-lg text-slate-700 dark:text-slate-300 max-w-2xl mx-auto mb-xl leading-relaxed">
@@ -120,20 +115,17 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-md">
               <button
                 onClick={handleTryRefinery}
-                className="bg-primary text-white h-14 px-xl rounded-lg font-label-md text-label-md font-bold flex items-center gap-sm hover:opacity-90 transition-opacity shadow-md cursor-pointer"
+                className="bg-primary text-on-primary h-14 px-xl rounded-lg font-label-md text-label-md font-bold flex items-center gap-sm hover:opacity-90 transition-opacity shadow-md cursor-pointer"
               >
                 Try the Refinery
-                <span className="material-symbols-outlined">arrow_forward</span>
+                <span aria-hidden="true" className="material-symbols-outlined">arrow_forward</span>
               </button>
-              <button
-                onClick={() => {
-                  const el = document.getElementById("hero-section");
-                  el?.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="border border-slate-300 dark:border-white/20 text-slate-900 dark:text-white h-14 px-xl rounded-lg font-label-md text-label-md font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              <Link
+                href="/about#pipeline"
+                className="border border-slate-300 dark:border-white/20 text-slate-900 dark:text-white h-14 px-xl rounded-lg font-label-md text-label-md font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center"
               >
                 View Architecture
-              </button>
+              </Link>
             </div>
 
             {/* Horizontal Interchangeable Hero Carousel */}
@@ -144,7 +136,7 @@ export default function LandingPage() {
                   style={{ transform: `translateX(-${currentHeroIndex * 100}%)` }}
                 >
                   {heroImages.map((img, idx) => (
-                    <div key={idx} className="w-full flex-shrink-0 relative aspect-[16/9]">
+                    <div key={idx} className="w-full flex-shrink-0 relative aspect-[16/9]" aria-hidden={idx !== currentHeroIndex}>
                       <Image
                         alt={img.alt}
                         className="w-full h-full object-cover"
@@ -160,33 +152,40 @@ export default function LandingPage() {
               </div>
 
               {/* Slide Indicator Dots */}
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full z-20 border border-white/20 shadow-md">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center bg-black/60 backdrop-blur-md px-1 rounded-full z-20 border border-white/20 shadow-md">
                 {heroImages.map((_, idx) => (
                   <button
+                    type="button"
                     key={idx}
                     onClick={() => setCurrentHeroIndex(idx)}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === currentHeroIndex ? "bg-white w-6" : "bg-white/40 hover:bg-white/70 w-2"
-                    }`}
-                    aria-label={`Slide ${idx + 1}`}
-                  />
+                    aria-label={`Slide ${idx + 1} of ${heroImages.length}`}
+                    aria-current={idx === currentHeroIndex ? "true" : undefined}
+                    className="h-7 min-w-7 px-1 flex items-center justify-center cursor-pointer"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`block h-2 rounded-full transition-all ${
+                        idx === currentHeroIndex ? "bg-white w-6" : "bg-white/50 hover:bg-white/80 w-2"
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
 
               {/* Prev / Next Slide Controls */}
               <button
                 onClick={() => setCurrentHeroIndex((prev) => (prev === 0 ? heroImages.length - 1 : prev - 1))}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/75 text-white backdrop-blur-md flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 z-20 cursor-pointer border border-white/10 shadow-lg"
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/75 text-white backdrop-blur-md flex items-center justify-center transition-all z-20 cursor-pointer border border-white/10 shadow-lg"
                 aria-label="Previous Slide"
               >
-                <span className="material-symbols-outlined text-xl">chevron_left</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-xl">chevron_left</span>
               </button>
               <button
                 onClick={() => setCurrentHeroIndex((prev) => (prev + 1) % heroImages.length)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/75 text-white backdrop-blur-md flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 z-20 cursor-pointer border border-white/10 shadow-lg"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/40 hover:bg-black/75 text-white backdrop-blur-md flex items-center justify-center transition-all z-20 cursor-pointer border border-white/10 shadow-lg"
                 aria-label="Next Slide"
               >
-                <span className="material-symbols-outlined text-xl">chevron_right</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-xl">chevron_right</span>
               </button>
             </div>
           </div>
@@ -207,7 +206,7 @@ export default function LandingPage() {
               <span className="font-headline-md text-white text-xl md:text-2xl tracking-tight">
                 100% Open Source: Fork &amp; Contribute on GitHub
               </span>
-              <span className="material-symbols-outlined text-white/50 group-hover:translate-x-2 transition-transform">
+              <span aria-hidden="true" className="material-symbols-outlined text-white/50 group-hover:translate-x-2 transition-transform">
                 arrow_forward
               </span>
             </div>
@@ -229,7 +228,7 @@ export default function LandingPage() {
                 className="bg-white dark:bg-white/5 p-lg rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm hover:shadow-md transition-shadow group"
               >
                 <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center mb-md group-hover:scale-110 transition-transform">
-                  <span className="material-symbols-outlined text-primary">{a.icon}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-primary">{a.icon}</span>
                 </div>
                 <h3 className="font-headline-md text-xl font-bold text-slate-900 dark:text-white mb-sm">
                   {a.title}

@@ -41,6 +41,7 @@ from src.db.repos import AccessDeniedError, DocumentRow, Principal, ThreadRow
 from src.llm import ledger, usage
 from src.llm.errors import LLMError
 from src.llm.factory import catalog, client_for_request
+from src.models.conversation import MessageRole
 from src.models.intent import CorpusDocument
 from src.pipeline.ingest import submit_document
 from src.storage.blobs import get_blob_store
@@ -392,12 +393,29 @@ def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_
             )
 
 
+def _keep_answer(principal: Principal, res: ChatResponse) -> None:
+    """Store the answer's citations and cost for the history; never fails the chat."""
+    try:
+        repos.save_answer(
+            principal,
+            res.thread_id,
+            text=res.response,
+            status=res.status,
+            provenance=res.provenance,
+            usage=res.usage.model_dump(),
+        )
+    except Exception:  # pragma: no cover - the answer was already given
+        logger.warning("could not store the answer's citations thread_id=%s", res.thread_id, exc_info=True)
+
+
 def run_chat(payload: ChatRequest, *, principal: Principal, prepared: PreparedChat | None = None) -> ChatResponse:
     """Answer one message; raises LLMError when the model provider fails."""
     prepared = prepared or prepare_chat(payload, principal=principal)
     answer = _ask(payload, prepared, principal)
     repos.record_turn(principal, payload.thread_id, question=payload.message)
-    return _chat_response(payload, prepared, answer)
+    res = _chat_response(payload, prepared, answer)
+    _keep_answer(principal, res)
+    return res
 
 
 def _sse(event: dict) -> str:
@@ -420,7 +438,9 @@ def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: Pre
         try:
             answer = _ask(payload, prepared, principal, on_token=lambda t: pieces.put(("token", t)))
             repos.record_turn(principal, payload.thread_id, question=payload.message)
-            pieces.put(("done", _chat_response(payload, prepared, answer)))
+            res = _chat_response(payload, prepared, answer)
+            _keep_answer(principal, res)
+            pieces.put(("done", res))
         except LLMError as exc:
             logger.warning("chat stream: model error %s (%s)", exc.kind, exc)
             pieces.put(("error", {"kind": exc.kind, "message": exc.user_message()}))
@@ -479,10 +499,16 @@ def fetch_history(thread_id: str, *, principal: Principal) -> HistoryResponse:
     if not tid:
         raise ValueError("thread_id must be a non-empty string.")
     thread = repos.get_thread(principal, tid)  # fail closed: others' threads are "not found"
-    messages = [
-        HistoryMessage(role=m.role.value, content=m.content)
-        for m in read_messages(postgres_checkpointer(), checkpoint_key(principal.tenant_id, tid))
-    ]
+    kept = repos.answers_for_thread(principal, tid)
+    messages = []
+    for m in read_messages(postgres_checkpointer(), checkpoint_key(principal.tenant_id, tid)):
+        msg = HistoryMessage(role=m.role.value, content=m.content)
+        stored = kept.get(repos.answer_hash(m.content)) if m.role == MessageRole.ASSISTANT else None
+        if stored:
+            msg.provenance = list(stored.get("provenance") or [])
+            msg.status = stored.get("status")
+            msg.usage = AnswerUsage(**stored["usage"]) if stored.get("usage") else None
+        messages.append(msg)
     return HistoryResponse(
         thread_id=tid,
         messages=messages,

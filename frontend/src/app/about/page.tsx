@@ -102,27 +102,27 @@ export default function AboutPage() {
                 <a
                   className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
                   href="mailto:liuljima1896@gmail.com"
-                  title="Email"
+                  aria-label="Email" title="Email"
                 >
-                  <span className="material-symbols-outlined text-[18px]">mail</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">mail</span>
                 </a>
                 <a
                   className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
                   href="https://www.linkedin.com/in/liul-j-teshome"
                   target="_blank"
                   rel="noreferrer"
-                  title="LinkedIn"
+                  aria-label="LinkedIn" title="LinkedIn"
                 >
-                  <span className="material-symbols-outlined text-[18px]">link</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">link</span>
                 </a>
                 <a
                   className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
                   href="https://github.com/Heban-7"
                   target="_blank"
                   rel="noreferrer"
-                  title="GitHub"
+                  aria-label="GitHub" title="GitHub"
                 >
-                  <span className="material-symbols-outlined text-[18px]">terminal</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">terminal</span>
                 </a>
               </div>
               <p className="font-body-sm text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -135,7 +135,7 @@ export default function AboutPage() {
           <div className="col-span-1 md:col-span-8">
             <div className="bg-white dark:bg-[#0c1021] p-xl rounded-2xl border border-slate-200 dark:border-slate-800 h-full relative overflow-hidden flex flex-col justify-between shadow-md">
               <div className="absolute top-0 right-0 w-64 h-64 opacity-5 pointer-events-none text-slate-900 dark:text-white">
-                <span className="material-symbols-outlined text-[140px]">architecture</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[140px]">architecture</span>
               </div>
               <div>
                 <span className="font-label-md text-xs font-bold text-primary uppercase tracking-widest mb-xs block">
@@ -149,7 +149,7 @@ export default function AboutPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-md">
                 <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
                   <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span className="material-symbols-outlined text-[18px]">grid_view</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">grid_view</span>
                     <span>Structure Collapse</span>
                   </div>
                   <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -158,7 +158,7 @@ export default function AboutPage() {
                 </div>
                 <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
                   <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span className="material-symbols-outlined text-[18px]">history_edu</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">history_edu</span>
                     <span>Context Poverty</span>
                   </div>
                   <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -167,7 +167,7 @@ export default function AboutPage() {
                 </div>
                 <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
                   <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">verified_user</span>
                     <span>Provenance Blindness</span>
                   </div>
                   <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -197,7 +197,7 @@ export default function AboutPage() {
                   className="flex items-center gap-xs text-primary font-label-md text-xs font-bold hover:underline"
                 >
                   <span>Explore Source Code</span>
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">arrow_forward</span>
                 </a>
               </div>
 
@@ -208,12 +208,12 @@ export default function AboutPage() {
                     onClick={() => setActiveTech(activeTech === tech.name ? null : tech.name)}
                     className={`p-md rounded-xl border transition-all text-left flex flex-col justify-between h-36 ${
                       activeTech === tech.name
-                        ? "bg-primary text-white border-primary shadow-lg scale-105"
+                        ? "bg-primary text-on-primary border-primary shadow-lg scale-105"
                         : "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-primary/50 text-slate-900 dark:text-white"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
-                      <span className="material-symbols-outlined text-[24px]">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[24px]">
                         {tech.icon}
                       </span>
                       <span className="text-[10px] uppercase tracking-wider opacity-70">
@@ -231,7 +231,7 @@ export default function AboutPage() {
           </div>
 
           {/* Interactive Pipeline Architecture Breakdown */}
-          <div className="col-span-1 md:col-span-12">
+          <div className="col-span-1 md:col-span-12 scroll-mt-24" id="pipeline">
             <div className="bg-white dark:bg-[#0c1021] p-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md">
               <div className="mb-lg">
                 <span className="font-label-md text-xs font-bold text-primary uppercase tracking-widest block mb-xs">
@@ -250,11 +250,11 @@ export default function AboutPage() {
                     onClick={() => setActiveArch(tab.id)}
                     className={`flex items-center justify-center gap-xs py-2 px-md rounded-lg font-label-md text-xs transition-all ${
                       activeArch === tab.id
-                        ? "bg-primary text-white font-bold shadow-md"
+                        ? "bg-primary text-on-primary font-bold shadow-md"
                         : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{tab.icon}</span>
                     <span>{tab.title}</span>
                   </button>
                 ))}
@@ -263,7 +263,7 @@ export default function AboutPage() {
               {/* Step Detail Card */}
               <div className="p-lg rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-start gap-md">
                 <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
-                  <span className="material-symbols-outlined text-[24px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[24px]">
                     {currentArch.icon}
                   </span>
                 </div>

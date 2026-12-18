@@ -169,6 +169,10 @@ export interface UploadResponse extends DocumentProgress {
 export interface HistoryMessage {
   role: "human" | "ai" | string;
   content: string;
+  /** an answer's citations, status and cost when the server kept them */
+  provenance?: ProvenanceCitation[];
+  status?: string | null;
+  usage?: AnswerUsage | null;
 }
 
 export interface HistoryResponse {

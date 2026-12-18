@@ -2,13 +2,37 @@
 
 import Link from "next/link";
 import HealthIndicator from "@/components/dashboard/HealthIndicator";
-import { useAuth } from "@/context/AuthContext";
+import AccountMenu from "@/components/layout/AccountMenu";
 
 interface DashboardHeaderProps {
   federatedSearch: boolean;
   onToggleFederated: () => void;
   auditMode: boolean;
   onToggleAudit: () => void;
+  /** opens the sidebar as a drawer on small screens */
+  onOpenMenu: () => void;
+}
+
+const siteLink = "font-label-md text-xs text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors";
+
+function ModeToggle({ on, onClick, icon, label, help }: { on: boolean; onClick: () => void; icon: string; label: string; help: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      title={help}
+      className={`flex items-center gap-xs h-9 px-3 rounded-full text-label-md font-label-md font-bold transition-all border ${
+        on
+          ? "bg-primary text-on-primary border-primary shadow-sm"
+          : "bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-primary"
+      }`}
+    >
+      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{icon}</span>
+      {/* the word stays in the accessibility tree on small screens, where only the icon shows */}
+      <span className="text-[12px] sr-only sm:not-sr-only">{label}</span>
+    </button>
+  );
 }
 
 export default function DashboardHeader({
@@ -16,106 +40,52 @@ export default function DashboardHeader({
   onToggleFederated,
   auditMode,
   onToggleAudit,
+  onOpenMenu,
 }: DashboardHeaderProps) {
-  const { user, logout } = useAuth();
-
   return (
-    <header className="h-16 flex items-center justify-between px-lg glass-nav bg-white/80 dark:bg-[#0c1021]/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 z-30 sticky top-0 text-slate-900 dark:text-white transition-colors">
-      <div className="flex items-center gap-lg">
-        {/* Easy Back Navigation */}
-        <nav className="flex items-center gap-md">
-          <Link
-            href="/"
-            className="flex items-center gap-xs font-label-md text-xs text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors"
-          >
-            <span className="material-symbols-outlined text-[18px]">home</span>
+    <header className="h-16 shrink-0 flex items-center justify-between gap-sm px-md sm:px-lg glass-nav bg-white/90 dark:bg-[#0c1021]/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 z-30 sticky top-0 text-slate-900 dark:text-white transition-colors">
+      <div className="flex items-center gap-md min-w-0">
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Open the menu: chats, documents and upload"
+          className="md:hidden w-10 h-10 -ml-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined">menu</span>
+        </button>
+
+        <nav aria-label="Site" className="hidden lg:flex items-center gap-md">
+          <Link href="/" className={`flex items-center gap-xs ${siteLink}`}>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">home</span>
             <span>Home</span>
           </Link>
-          <span className="text-slate-400 dark:text-slate-600 text-xs">•</span>
-          <Link
-            href="/about"
-            className="font-label-md text-xs text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors"
-          >
+          <Link href="/about" className={siteLink}>
             About
           </Link>
-          <span className="text-slate-400 dark:text-slate-600 text-xs">•</span>
-          <Link
-            href="/contact"
-            className="font-label-md text-xs text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors"
-          >
+          <Link href="/contact" className={siteLink}>
             Contact
           </Link>
         </nav>
 
-        {/* Health Indicator */}
         <HealthIndicator />
       </div>
 
-      <div className="flex items-center gap-md">
-        {/* Federated Search Toggle */}
-        <button
-          type="button"
+      <div className="flex items-center gap-sm sm:gap-md shrink-0">
+        <ModeToggle
+          on={federatedSearch}
           onClick={onToggleFederated}
-          aria-pressed={federatedSearch}
-          title="Search across all your documents instead of the one attached to this chat"
-          className={`flex items-center gap-xs px-3 py-1.5 rounded-full text-label-md font-label-md font-bold transition-all border ${
-            federatedSearch
-              ? "bg-primary text-white border-primary shadow-sm"
-              : "bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-primary"
-          }`}
-        >
-          <span className="material-symbols-outlined text-[16px]">travel_explore</span>
-          <span className="text-[12px]">Federated</span>
-        </button>
-
-        {/* Audit Mode Toggle */}
-        <button
-          type="button"
+          icon="travel_explore"
+          label="Federated"
+          help="Search across all your documents instead of the one attached to this chat"
+        />
+        <ModeToggle
+          on={auditMode}
           onClick={onToggleAudit}
-          aria-pressed={auditMode}
-          title="Audit: check a claim against the document; every sentence must cite evidence, and uncited ones are removed"
-          className={`flex items-center gap-xs px-3 py-1.5 rounded-full text-label-md font-label-md font-bold transition-all border ${
-            auditMode
-              ? "bg-primary text-white border-primary shadow-sm"
-              : "bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-primary"
-          }`}
-        >
-          <span className="material-symbols-outlined text-[16px]">verified_user</span>
-          <span className="text-[12px]">Audit</span>
-        </button>
-
-        {/* User Avatar Badge on Top Right */}
-        {user ? (
-          <div className="relative group flex items-center">
-            <button
-              type="button"
-              aria-label={`Account: ${user.email}`}
-              className="w-9 h-9 rounded-full bg-gradient-to-tr from-primary to-blue-500 text-white font-bold text-sm flex items-center justify-center shadow-md cursor-pointer border-2 border-white dark:border-slate-800 transition-transform group-hover:scale-105"
-              title={user.email}
-            >
-              {user.email.charAt(0).toUpperCase()}
-            </button>
-
-            {/* Hover Tooltip displaying email & Sign Out */}
-            <div className="absolute right-0 top-11 hidden group-hover:flex group-focus-within:flex flex-col items-end min-w-[200px] bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-xl z-50 fade-in">
-              <span className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[180px]">
-                {user.email}
-              </span>
-              <span className="text-[10px] text-slate-400 dark:text-slate-500 mb-2">Signed in</span>
-              <button
-                onClick={logout}
-                className="w-full flex items-center justify-center gap-1.5 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/40 py-1.5 px-3 rounded-lg font-medium transition-colors"
-              >
-                <span className="material-symbols-outlined text-[16px]">logout</span>
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xs">
-            DM
-          </div>
-        )}
+          icon="verified_user"
+          label="Audit"
+          help="Audit: check a claim against the document; every sentence must cite evidence, and uncited ones are removed"
+        />
+        <AccountMenu />
       </div>
     </header>
   );

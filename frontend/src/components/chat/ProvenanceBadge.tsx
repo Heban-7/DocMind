@@ -44,7 +44,7 @@ export default function ProvenanceBadge({ citation, index }: ProvenanceBadgeProp
           {shortName(fileName)}, page {page}
           {printed}
         </span>
-        <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
+        <span className="ml-auto text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
           {kind}
         </span>
       </button>

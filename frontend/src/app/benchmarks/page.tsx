@@ -70,7 +70,7 @@ export default function BenchmarksPage() {
                 {ROWS.filter((r) => ms.some((m) => typeof m[r.key] === "number")).map((r) => (
                   <tr key={r.key} className="border-t border-slate-200 dark:border-slate-800">
                     <th scope="row" className="text-left p-3 font-normal">
-                      {r.label} <span className="text-slate-400 text-xs">({r.better === "up" ? "higher is better" : "lower is better"})</span>
+                      {r.label} <span className="text-slate-600 dark:text-slate-400 text-xs">({r.better === "up" ? "higher is better" : "lower is better"})</span>
                     </th>
                     {ms.map((m) => (
                       <td key={m.milestone} className="text-right p-3 tabular-nums">{r.fmt(m[r.key])}</td>

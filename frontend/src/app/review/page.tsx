@@ -72,7 +72,7 @@ export default function ReviewPage() {
                         <p className="font-medium text-sm">{schemas.find((s) => s.name === f.schema)?.fields.find((x) => x.name === f.field)?.label || f.field}</p>
                         <p className="text-sm tabular-nums">
                           {formatValue(f)}
-                          {f.printed ? <span className="text-xs text-slate-400"> · printed “{f.printed}”</span> : null}
+                          {f.printed ? <span className="text-xs text-slate-600 dark:text-slate-400"> · printed “{f.printed}”</span> : null}
                         </p>
                         {f.reasons.length > 0 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{f.reasons.join("; ")}</p>}
                       </div>

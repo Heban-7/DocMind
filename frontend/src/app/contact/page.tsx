@@ -21,8 +21,8 @@ export default function ContactPage() {
       <main className="pt-28 px-gutter pb-xl min-h-screen flex flex-col items-center">
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 bg-primary text-white px-md py-sm rounded-xl shadow-lg font-label-md text-xs font-bold flex items-center gap-xs fade-in">
-            <span className="material-symbols-outlined text-[18px]">done</span>
+          <div className="fixed bottom-6 right-6 z-50 bg-primary text-on-primary px-md py-sm rounded-xl shadow-lg font-label-md text-xs font-bold flex items-center gap-xs fade-in">
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">done</span>
             <span>{toastMessage}</span>
           </div>
         )}
@@ -51,7 +51,7 @@ export default function ContactPage() {
                 href="https://github.com/Heban-7/DocMind/issues/new"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-xs bg-primary text-white px-4 py-2 rounded-xl text-sm font-bold hover:opacity-90"
+                className="inline-flex items-center gap-xs bg-primary text-on-primary px-4 py-2 rounded-xl text-sm font-bold hover:opacity-90"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">bug_report</span>
                 Open an issue
@@ -80,7 +80,7 @@ export default function ContactPage() {
                 >
                   <div className="flex items-center gap-sm">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                      <span className="material-symbols-outlined text-[18px]">mail</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">mail</span>
                     </div>
                     <div>
                       <span className="font-label-md text-xs font-bold block text-slate-900 dark:text-white">Email</span>
@@ -99,7 +99,7 @@ export default function ContactPage() {
                 >
                   <div className="flex items-center gap-sm">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                      <span className="material-symbols-outlined text-[18px]">link</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">link</span>
                     </div>
                     <div>
                       <span className="font-label-md text-xs font-bold block text-slate-900 dark:text-white">LinkedIn</span>
@@ -108,7 +108,7 @@ export default function ContactPage() {
                       </span>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-xs text-slate-400 group-hover:text-primary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs text-slate-400 group-hover:text-primary">
                     open_in_new
                   </span>
                 </a>
@@ -121,7 +121,7 @@ export default function ContactPage() {
                 >
                   <div className="flex items-center gap-sm">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                      <span className="material-symbols-outlined text-[18px]">brand_awareness</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">brand_awareness</span>
                     </div>
                     <div>
                       <span className="font-label-md text-xs font-bold block text-slate-900 dark:text-white">Twitter / X</span>
@@ -130,7 +130,7 @@ export default function ContactPage() {
                       </span>
                     </div>
                   </div>
-                  <span className="material-symbols-outlined text-xs text-slate-400 group-hover:text-primary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs text-slate-400 group-hover:text-primary">
                     open_in_new
                   </span>
                 </a>

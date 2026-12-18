@@ -113,6 +113,10 @@ class UploadResponse(BaseModel):
 class HistoryMessage(BaseModel):
     role: str
     content: str
+    # an answer's citations, status and cost, when they were kept (turns since UI Phase 0)
+    provenance: list[dict[str, Any]] = Field(default_factory=list)
+    status: Optional[str] = None
+    usage: Optional[AnswerUsage] = None
 
 
 class HistoryResponse(BaseModel):

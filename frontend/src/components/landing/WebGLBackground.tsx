@@ -85,11 +85,18 @@ export default function WebGLBackground() {
     };
     window.addEventListener("mousemove", onMouseMove);
 
-    function render(time: number) {
+    // size the canvas on resize only: setting width/height every frame reallocates it
+    const fit = () => {
       canvas!.width = window.innerWidth;
       canvas!.height = window.innerHeight;
       glCtx.viewport(0, 0, canvas!.width, canvas!.height);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    // reduced motion: draw one still frame, no animation loop
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    function render(time: number) {
       glCtx.useProgram(program);
       glCtx.enableVertexAttribArray(positionLoc);
       glCtx.bindBuffer(glCtx.ARRAY_BUFFER, positionBuffer);
@@ -104,19 +111,30 @@ export default function WebGLBackground() {
       );
 
       glCtx.drawArrays(glCtx.TRIANGLE_STRIP, 0, 4);
-      animId = requestAnimationFrame(render);
+      if (!still) animId = requestAnimationFrame(render);
     }
     animId = requestAnimationFrame(render);
+    // a still frame is redrawn when the theme or the size changes
+    const redraw = () => {
+      if (still) animId = requestAnimationFrame(render);
+    };
+    const themeWatch = new MutationObserver(redraw);
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("resize", redraw);
 
     return () => {
       cancelAnimationFrame(animId);
+      themeWatch.disconnect();
       window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("resize", redraw);
     };
   }, []);
 
   return (
     <canvas
       ref={canvasRef}
+      aria-hidden="true"
       className="fixed top-0 left-0 w-full h-full -z-1 pointer-events-none block"
     />
   );

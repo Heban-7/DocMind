@@ -111,11 +111,15 @@ export function useChat() {
       if (res.document_id) {
         bindDocument(targetThreadId, res.document_id);
       }
+      // answers keep their citations, status and cost (stored with the thread since UI Phase 0)
       const uiMsgs: ChatMessageUI[] = res.messages.map((m) => ({
         id: crypto.randomUUID(),
         role: m.role === "human" || m.role === "user" ? "user" : "ai",
         content: m.content,
         timestamp: Date.now(),
+        provenance: m.provenance ?? undefined,
+        status: m.status ?? undefined,
+        usage: m.usage ?? undefined,
       }));
       setMessages(uiMsgs);
       return res;
@@ -135,5 +139,15 @@ export function useChat() {
     setError(null);
   }, []);
 
-  return { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat };
+  /** A question answered here, without the server (for example: no document uploaded yet). */
+  const answerLocally = useCallback((question: string, answer: string, status = "no_document") => {
+    const now = Date.now();
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: "user", content: question, timestamp: now },
+      { id: crypto.randomUUID(), role: "ai", content: answer, status, timestamp: now },
+    ]);
+  }, []);
+
+  return { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat, answerLocally };
 }

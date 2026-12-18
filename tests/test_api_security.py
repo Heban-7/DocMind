@@ -250,6 +250,26 @@ def test_thread_memory_persists_and_is_listed(client):
     assert mine["message_count"] == 4 and mine["title"] == "What was revenue?"
 
 
+def test_reopened_chat_keeps_its_citations_and_cost(client):
+    a, b = _account(client), _account(client)
+    doc = _upload(client, a, "Alpha revenue was ETB 9 billion.")["document_id"]
+    thread = f"t-{uuid4().hex}"
+    live = _chat(client, a, thread, document_id=doc).json()
+    assert live["provenance"]
+    history = client.get(f"/history/{thread}", headers=a["h"]).json()["messages"]
+    question, answer = history
+    assert question["provenance"] == [] and question["usage"] is None
+    assert answer["content"] == live["response"]
+    assert answer["provenance"] == live["provenance"]
+    assert answer["status"] == live["status"]
+    assert answer["usage"]["model"] == live["usage"]["model"] and answer["usage"]["cost_usd"] == live["usage"]["cost_usd"]
+
+    # another tenant reusing the thread id sees none of it
+    assert _chat(client, b, thread, message="Beta question").status_code == 200
+    theirs = client.get(f"/history/{thread}", headers=b["h"]).json()["messages"]
+    assert all(doc not in json.dumps(m["provenance"]) for m in theirs)
+
+
 def test_thread_cannot_be_read_or_taken_over(client):
     from src.db.pool import app_tx
 

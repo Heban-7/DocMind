@@ -114,7 +114,7 @@ export default function UsagePage() {
                     </div>
                   ))}
                 </div>
-                <figcaption className="flex justify-between text-[10px] text-slate-400 mt-1">
+                <figcaption className="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 mt-1">
                   <span>{u.by_day[0].day}</span>
                   <span>{u.by_day[u.by_day.length - 1].day}</span>
                 </figcaption>

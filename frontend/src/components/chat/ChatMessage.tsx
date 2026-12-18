@@ -27,7 +27,7 @@ export default function ChatMessage({ message, selectedModel }: ChatMessageProps
         {/* AI Header */}
         <div className="flex items-center gap-sm mb-xs">
           <div className="w-6 h-6 bg-primary rounded flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined text-white text-[16px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-white text-[16px]">
               auto_awesome
             </span>
           </div>
@@ -39,8 +39,8 @@ export default function ChatMessage({ message, selectedModel }: ChatMessageProps
         {/* AI Response Content or Analysis Loading Spinner */}
         <div className="text-slate-900 dark:text-slate-100 space-y-md leading-relaxed prose max-w-none">
           {!message.content ? (
-            <div className="flex items-center gap-sm text-slate-400 dark:text-slate-500 py-1.5 fade-in">
-              <span className="material-symbols-outlined text-sm animate-spin">
+            <div className="flex items-center gap-sm text-slate-600 dark:text-slate-400 py-1.5 fade-in">
+              <span aria-hidden="true" className="material-symbols-outlined text-sm animate-spin">
                 progress_activity
               </span>
               <span className="font-body-sm text-body-sm font-medium">Analyzing documents...</span>
@@ -109,7 +109,7 @@ export default function ChatMessage({ message, selectedModel }: ChatMessageProps
             <button
               type="button"
               onClick={() => navigator.clipboard.writeText(message.content)}
-              className="flex items-center gap-xs text-slate-400 dark:text-slate-500 hover:text-primary transition-colors"
+              className="flex items-center justify-center w-8 h-8 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-primary hover:bg-slate-200/50 dark:hover:bg-white/10 transition-colors"
               aria-label="Copy the answer"
               title="Copy the answer"
             >
@@ -142,7 +142,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
     <div className="relative group/footer inline-block">
       <p
         tabIndex={hasSplit ? 0 : undefined}
-        className="text-[11px] text-slate-400 dark:text-slate-500 font-label-md outline-none focus:text-slate-600 dark:focus:text-slate-300"
+        className="text-xs text-slate-600 dark:text-slate-400 font-label-md rounded"
       >
         {usage.model} · {usage.seconds.toFixed(1)} s
         {usage.first_token_s != null ? ` (first words ${usage.first_token_s.toFixed(1)} s)` : ""} ·{" "}
@@ -178,7 +178,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
               </tbody>
             </table>
           )}
-          <p className="mt-1 text-slate-400">
+          <p className="mt-1 text-slate-600 dark:text-slate-400">
             {usage.llm_calls} model call{usage.llm_calls === 1 ? "" : "s"}: {usage.input_tokens.toLocaleString()} in,{" "}
             {usage.output_tokens.toLocaleString()} out
           </p>

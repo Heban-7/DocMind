@@ -84,7 +84,7 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
             }
           }}
         />
-        <button type="submit" disabled={busy || !draft.trim()} className="text-xs px-2 py-1 rounded bg-primary text-white disabled:opacity-40">
+        <button type="submit" disabled={busy || !draft.trim()} className="text-xs px-2 py-1 rounded bg-primary text-on-primary disabled:opacity-40">
           Save
         </button>
         <button type="button" onClick={() => setEditing(false)} className="text-xs px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">

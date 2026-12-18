@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 interface ModalProps {
   open: boolean;
@@ -9,6 +10,8 @@ interface ModalProps {
   /** visually hide the title (it still names the dialog for screen readers) */
   hideTitle?: boolean;
   className?: string;
+  /** "dialog" is centred; "drawer" slides in full height from the left (menus on small screens) */
+  variant?: "dialog" | "drawer";
   children: React.ReactNode;
 }
 
@@ -19,7 +22,7 @@ const FOCUSABLE =
  * A dialog that behaves like one: focus moves into it, Tab stays inside it,
  * Escape closes it, and focus goes back to what opened it.
  */
-export default function Modal({ open, onClose, title, hideTitle, className = "", children }: ModalProps) {
+export default function Modal({ open, onClose, title, hideTitle, className = "", variant = "dialog", children }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -66,10 +69,15 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
     };
   }, [open]);
 
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  const drawer = variant === "drawer";
+  // on document.body: a parent with a backdrop filter (the glass headers) would
+  // otherwise become the frame of this fixed overlay and clip it
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm fade-in"
+      className={`fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm fade-in ${
+        drawer ? "items-stretch justify-start" : "items-center justify-center p-4"
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -80,13 +88,16 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl outline-none ${className}`}
+        className={`bg-white dark:bg-[#0c1021] border-slate-200 dark:border-slate-800 shadow-2xl outline-none ${
+          drawer ? "h-full w-[300px] max-w-[85vw] border-r overflow-y-auto" : "border rounded-2xl"
+        } ${className}`}
       >
         <h2 id={titleId} className={hideTitle ? "sr-only" : "text-lg font-bold text-slate-900 dark:text-white"}>
           {title}
         </h2>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
