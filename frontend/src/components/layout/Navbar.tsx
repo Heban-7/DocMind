@@ -8,6 +8,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import AccountMenu from "@/components/layout/AccountMenu";
 import Modal from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
+import Icon from "@/components/ui/Icon";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -37,24 +38,24 @@ export default function Navbar() {
   const themeLabel = theme === "light" ? "Switch to dark theme" : "Switch to light theme";
 
   return (
-    <header className="fixed top-0 w-full z-50 flex justify-between items-center gap-sm px-md sm:px-lg h-16 bg-white/90 dark:bg-[#03050f]/80 backdrop-blur-xl border-b border-black/5 dark:border-white/10 transition-colors">
-      <div className="flex items-center gap-xl min-w-0">
-        <Link href="/" className="flex items-center gap-sm shrink-0">
-          <Image alt="" className="w-8 h-8 rounded-lg object-cover" src="/logo.jpg" width={32} height={32} />
-          <span className="font-headline-lg text-lg font-bold text-primary dark:text-white tracking-tight">DocMind</span>
+    <header className="fixed top-0 w-full z-50 flex justify-between items-center gap-2 px-4 sm:px-6 h-16 bg-sheet border-b border-rule transition-colors">
+      <div className="flex items-center gap-12 min-w-0">
+        <Link href="/" className="flex items-center gap-2 shrink-0">
+          <Image alt="" className="w-8 h-8 rounded-md object-cover" src="/logo.jpg" width={32} height={32} />
+          <span className="text-title font-bold text-ink tracking-tight">DocMind</span>
         </Link>
 
-        <nav aria-label="Main" className="hidden md:flex gap-lg">
+        <nav aria-label="Main" className="hidden md:flex gap-6">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               onClick={link.onClick || undefined}
               aria-current={pathname === link.href ? "page" : undefined}
-              className={`font-label-md text-label-md transition-colors ${
+              className={` text-small transition-colors ${
                 pathname === link.href
-                  ? "text-slate-900 dark:text-white font-bold border-b-2 border-primary pb-1"
-                  : "text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white font-medium"
+                  ? "text-ink font-bold border-b-2 border-ink pb-1"
+                  : "text-ink hover:text-ink font-medium"
               }`}
             >
               {link.label}
@@ -63,18 +64,16 @@ export default function Navbar() {
         </nav>
       </div>
 
-      <div className="flex items-center gap-sm sm:gap-md shrink-0">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {pathname !== "/about" && pathname !== "/contact" && (
           <button
             type="button"
             onClick={toggle}
             aria-label={themeLabel}
             title={themeLabel}
-            className="w-10 h-10 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition-all text-slate-800 dark:text-white"
+            className="w-10 h-10 rounded-full hover:bg-ink/5 flex items-center justify-center transition-all text-ink"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
-              {theme === "light" ? "dark_mode" : "light_mode"}
-            </span>
+            <Icon name={theme === "light" ? "dark_mode" : "light_mode"} />
           </button>
         )}
 
@@ -83,7 +82,7 @@ export default function Navbar() {
         ) : (
           <Link
             href="/login"
-            className="hidden sm:inline font-label-md text-label-md text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white font-medium transition-colors"
+            className="hidden sm:inline text-small text-ink hover:text-ink font-medium transition-colors"
           >
             Sign In
           </Link>
@@ -92,7 +91,7 @@ export default function Navbar() {
         <Link
           href="/dashboard"
           onClick={handleDashboardClick}
-          className="hidden sm:inline-flex bg-primary text-on-primary px-lg py-sm rounded-lg font-label-md text-label-md whitespace-nowrap hover:opacity-90 transition-opacity"
+          className="hidden sm:inline-flex bg-ink text-on-ink px-6 py-2 rounded-md text-small whitespace-nowrap hover:opacity-90 transition-opacity"
         >
           Launch Dashboard
         </Link>
@@ -102,35 +101,35 @@ export default function Navbar() {
           onClick={() => setMenuOpen(true)}
           aria-label="Open the menu"
           aria-expanded={menuOpen}
-          className="md:hidden w-10 h-10 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-800 dark:text-white"
+          className="md:hidden w-10 h-10 rounded-full hover:bg-ink/5 flex items-center justify-center text-ink"
         >
-          <span aria-hidden="true" className="material-symbols-outlined text-[22px]">menu</span>
+          <Icon name="menu" size={22} />
         </button>
       </div>
 
-      <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" hideTitle variant="drawer" className="p-md flex flex-col gap-xs">
-        <div className="flex items-center justify-between mb-sm">
-          <span className="font-bold text-slate-900 dark:text-white">DocMind</span>
+      <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" hideTitle variant="drawer" className="p-4 flex flex-col gap-1">
+        <div className="flex items-center justify-between mb-2">
+          <span className="font-bold text-ink">DocMind</span>
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
             aria-label="Close the menu"
-            className="w-10 h-10 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-800 dark:text-white"
+            className="w-10 h-10 rounded-full hover:bg-ink/5 flex items-center justify-center text-ink"
           >
-            <span aria-hidden="true" className="material-symbols-outlined">close</span>
+            <Icon name="close" />
           </button>
         </div>
-        <nav aria-label="Main" className="flex flex-col gap-xs">
+        <nav aria-label="Main" className="flex flex-col gap-1">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               onClick={link.onClick || (() => setMenuOpen(false))}
               aria-current={pathname === link.href ? "page" : undefined}
-              className={`px-md py-sm rounded-lg text-base ${
+              className={`px-4 py-2 rounded-md text-body ${
                 pathname === link.href
-                  ? "bg-primary/10 text-primary font-bold"
-                  : "text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5"
+                  ? "bg-ink/8 text-ink font-bold"
+                  : "text-ink hover:bg-well"
               }`}
             >
               {link.label}
@@ -141,7 +140,7 @@ export default function Navbar() {
           <Link
             href="/login"
             onClick={() => setMenuOpen(false)}
-            className="mt-md px-md py-sm rounded-lg border border-slate-300 dark:border-slate-700 text-center text-slate-800 dark:text-slate-200"
+            className="mt-4 px-4 py-2 rounded-md border border-line text-center text-ink"
           >
             Sign In
           </Link>
@@ -149,7 +148,7 @@ export default function Navbar() {
         <Link
           href="/dashboard"
           onClick={handleDashboardClick}
-          className="mt-sm px-md py-sm rounded-lg bg-primary text-on-primary text-center font-bold"
+          className="mt-2 px-4 py-2 rounded-md bg-ink text-on-ink text-center font-bold"
         >
           Launch Dashboard
         </Link>

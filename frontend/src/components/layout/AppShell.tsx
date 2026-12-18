@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { useAuth } from "@/context/AuthContext";
+import Icon from "@/components/ui/Icon";
 
 export const APP_LINKS = [
   { href: "/dashboard", label: "Chat", icon: "chat" },
@@ -26,16 +27,16 @@ export default function AppShell({ title, actions, children }: { title: string; 
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#03050f] text-slate-500" role="status">
-        <span className="material-symbols-outlined animate-spin mr-2" aria-hidden="true">progress_activity</span>
+      <div className="min-h-screen flex items-center justify-center bg-paper text-graphite" role="status">
+        <Icon name="progress_activity" className="animate-spin mr-2" />
         Checking your sign-in…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#03050f] text-slate-900 dark:text-white">
-      <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#0c1021]/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div className="min-h-screen bg-paper text-ink">
+      <header className="sticky top-0 z-30 bg-sheet border-b border-rule">
         <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
           <Link href="/dashboard" className="flex items-center gap-2 shrink-0" aria-label="DocMind, back to the chat">
             <Image src="/logo.jpg" alt="" width={28} height={28} className="w-7 h-7 rounded-md object-cover" />
@@ -49,11 +50,11 @@ export default function AppShell({ title, actions, children }: { title: string; 
                   key={l.href}
                   href={l.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm whitespace-nowrap ${
-                    active ? "bg-primary/10 text-primary font-bold" : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-small whitespace-nowrap ${
+                    active ? "bg-ink/8 text-ink font-bold" : "text-ink hover:bg-well"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{l.icon}</span>
+                  <Icon name={l.icon} size={18} />
                   {/* icons only on phones; the word stays for screen readers */}
                   <span className="sr-only sm:not-sr-only">{l.label}</span>
                 </Link>
@@ -64,16 +65,16 @@ export default function AppShell({ title, actions, children }: { title: string; 
             type="button"
             onClick={logout}
             aria-label="Sign out"
-            className="ml-auto text-sm text-slate-600 dark:text-slate-400 hover:text-red-700 flex items-center gap-1 shrink-0 p-1.5 rounded-lg"
+            className="ml-auto text-small text-graphite hover:text-query flex items-center gap-1 shrink-0 p-1.5 rounded-md"
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            <Icon name="logout" size={18} />
             <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </header>
       <main className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h1 className="text-2xl font-bold min-w-0 [overflow-wrap:anywhere]">{title}</h1>
+          <h1 className="text-heading font-bold min-w-0 [overflow-wrap:anywhere]">{title}</h1>
           {actions}
         </div>
         {children}
@@ -84,8 +85,8 @@ export default function AppShell({ title, actions, children }: { title: string; 
 
 export function Card({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 ${className}`}>
-      {title && <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{title}</h2>}
+    <section className={`bg-sheet border border-rule rounded-md p-4 ${className}`}>
+      {title && <h2 className="text-small font-bold text-ink mb-3">{title}</h2>}
       {children}
     </section>
   );
@@ -94,7 +95,7 @@ export function Card({ title, children, className = "" }: { title?: string; chil
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mb-4 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-700 dark:text-red-300">
+    <p role="alert" className="mb-4 px-3 py-2 rounded-md bg-query-wash border border-query/40 text-small text-query">
       {message}
     </p>
   );

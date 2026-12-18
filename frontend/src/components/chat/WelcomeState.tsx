@@ -4,6 +4,7 @@ import { useRef } from "react";
 
 import { displayFileName } from "@/lib/boxes";
 import type { DocumentInfo } from "@/lib/types";
+import Icon from "@/components/ui/Icon";
 
 interface WelcomeStateProps {
   /** the account's documents; null while they load */
@@ -23,16 +24,16 @@ export default function WelcomeState({ documents, onPickDocument, onUpload }: We
   const ready = (documents || []).filter((d) => d.status === "indexed" || d.searchable);
 
   if (documents === null) {
-    return <div className="mb-xl h-24" aria-hidden="true" />;
+    return <div className="mb-12 h-24" aria-hidden="true" />;
   }
 
   if (documents.length === 0) {
     return (
-      <section className="mb-xl max-w-[60ch]" aria-labelledby="welcome-title" id="welcome-state">
-        <h2 id="welcome-title" className="font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mb-md">
+      <section className="mb-12 max-w-[60ch]" aria-labelledby="welcome-title" id="welcome-state">
+        <h2 id="welcome-title" className="text-heading sm:text-display font-bold text-ink mb-4">
           Start with a document
         </h2>
-        <p className="text-slate-700 dark:text-slate-300 mb-lg leading-relaxed">
+        <p className="text-ink mb-6 leading-relaxed">
           Upload a PDF, such as an annual report or audited statements. DocMind reads every page, then answers your
           questions and boxes each figure it cites on the page that prints it.
         </p>
@@ -52,9 +53,9 @@ export default function WelcomeState({ documents, onPickDocument, onUpload }: We
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="inline-flex items-center gap-sm bg-primary text-on-primary px-lg py-sm rounded-lg font-bold hover:opacity-90"
+          className="inline-flex items-center gap-2 bg-ink text-on-ink px-6 py-2 rounded-md font-bold hover:opacity-90"
         >
-          <span aria-hidden="true" className="material-symbols-outlined text-[20px]">upload_file</span>
+          <Icon name="upload_file" />
           Upload a PDF
         </button>
       </section>
@@ -62,31 +63,31 @@ export default function WelcomeState({ documents, onPickDocument, onUpload }: We
   }
 
   return (
-    <section className="mb-xl" aria-labelledby="welcome-title" id="welcome-state">
-      <h2 id="welcome-title" className="font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mb-md">
+    <section className="mb-12" aria-labelledby="welcome-title" id="welcome-state">
+      <h2 id="welcome-title" className="text-heading sm:text-display font-bold text-ink mb-4">
         What would you like to verify today?
       </h2>
       {ready.length > 0 ? (
         <>
-          <p className="text-slate-700 dark:text-slate-300 mb-md">Choose a document to ask about, then type your question.</p>
-          <ul className="flex flex-wrap gap-sm">
+          <p className="text-ink mb-4">Choose a document to ask about, then type your question.</p>
+          <ul className="flex flex-wrap gap-2">
             {ready.slice(0, 6).map((d) => (
               <li key={d.document_id}>
                 <button
                   type="button"
                   onClick={() => onPickDocument(d)}
-                  className="flex items-center gap-xs px-4 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/60 rounded-full font-label-md text-sm text-slate-800 dark:text-slate-200 hover:border-primary hover:text-primary transition-colors shadow-sm max-w-[22rem]"
+                  className="flex items-center gap-1 px-4 py-2 border border-line bg-sheet rounded-full text-small text-ink hover:border-ink hover:text-ink transition-colors max-w-[22rem]"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] shrink-0">description</span>
+                  <Icon name="description" size={18} className="shrink-0" />
                   <span className="truncate">{displayFileName(d.file_name)}</span>
                 </button>
               </li>
             ))}
           </ul>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-md">Or turn on Federated to search all your documents at once.</p>
+          <p className="text-small text-graphite mt-4">Or turn on Federated to search all your documents at once.</p>
         </>
       ) : (
-        <p className="text-slate-700 dark:text-slate-300">Your documents are still being read. They can be asked about once ready.</p>
+        <p className="text-ink">Your documents are still being read. They can be asked about once ready.</p>
       )}
     </section>
   );

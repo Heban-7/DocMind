@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AnswerUsage, ChatMessageUI } from "@/lib/types";
 import ProvenanceBadge from "./ProvenanceBadge";
+import Icon from "@/components/ui/Icon";
 
 interface ChatMessageProps {
   message: ChatMessageUI;
@@ -13,73 +14,69 @@ interface ChatMessageProps {
 export default function ChatMessage({ message, selectedModel }: ChatMessageProps) {
   if (message.role === "user") {
     return (
-      <div className="flex flex-col items-end fade-in">
-        <div className="bg-primary/10 dark:bg-white/10 border border-primary/20 dark:border-white/10 px-lg py-md rounded-2xl rounded-tr-none max-w-[80%] shadow-sm">
-          <p className="text-slate-900 dark:text-white whitespace-pre-wrap leading-relaxed">{message.content}</p>
+      <div className="flex flex-col items-end">
+        <div className="bg-ink/8 border border-ink/20 px-6 py-4 rounded-md rounded-tr-none max-w-[80%]">
+          <p className="text-ink whitespace-pre-wrap leading-relaxed">{message.content}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-start fade-in">
-      <div className="max-w-[90%] space-y-md">
+    <div className="flex flex-col items-start">
+      <div className="max-w-[90%] space-y-4">
         {/* AI Header */}
-        <div className="flex items-center gap-sm mb-xs">
-          <div className="w-6 h-6 bg-primary rounded flex items-center justify-center shadow-sm">
-            <span aria-hidden="true" className="material-symbols-outlined text-white text-[16px]">
-              auto_awesome
-            </span>
+        <div className="flex items-center gap-2 mb-1">
+          <div className="w-6 h-6 bg-ink rounded-sm flex items-center justify-center">
+            <Icon name="auto_awesome" size={16} className="text-on-ink" />
           </div>
-          <span className="font-label-md text-label-md font-bold text-primary dark:text-primary-fixed-dim">
+          <span className="text-small font-bold text-ink">
             DocMind AI {message.usage?.model ? `(${message.usage.model})` : selectedModel ? `(${selectedModel})` : ""}
           </span>
         </div>
 
         {/* AI Response Content or Analysis Loading Spinner */}
-        <div className="text-slate-900 dark:text-slate-100 space-y-md leading-relaxed prose max-w-none">
+        <div className="text-ink space-y-4 leading-relaxed prose max-w-none">
           {!message.content ? (
-            <div className="flex items-center gap-sm text-slate-600 dark:text-slate-400 py-1.5 fade-in">
-              <span aria-hidden="true" className="material-symbols-outlined text-sm animate-spin">
-                progress_activity
-              </span>
-              <span className="font-body-sm text-body-sm font-medium">Analyzing documents...</span>
+            <div className="flex items-center gap-2 text-graphite py-1.5">
+              <Icon name="progress_activity" size={16} className="animate-spin" />
+              <span className="text-small font-medium">Analyzing documents...</span>
             </div>
           ) : (
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
-                p: ({ children }) => <p className="mb-md last:mb-0 leading-relaxed text-slate-800 dark:text-slate-100">{children}</p>,
-                ul: ({ children }) => <ul className="list-disc pl-lg space-y-xs my-md">{children}</ul>,
-                ol: ({ children }) => <ol className="list-decimal pl-lg space-y-xs my-md">{children}</ol>,
-                li: ({ children }) => <li className="text-slate-800 dark:text-slate-100">{children}</li>,
-                h1: ({ children }) => <h1 className="font-headline-lg text-2xl font-bold my-md text-slate-900 dark:text-white">{children}</h1>,
-                h2: ({ children }) => <h2 className="font-headline-md text-xl font-bold my-sm text-slate-900 dark:text-white">{children}</h2>,
-                h3: ({ children }) => <h3 className="font-label-md text-base font-bold my-xs text-primary">{children}</h3>,
+                p: ({ children }) => <p className="mb-4 last:mb-0 leading-relaxed text-ink">{children}</p>,
+                ul: ({ children }) => <ul className="list-disc pl-6 space-y-1 my-4">{children}</ul>,
+                ol: ({ children }) => <ol className="list-decimal pl-6 space-y-1 my-4">{children}</ol>,
+                li: ({ children }) => <li className="text-ink">{children}</li>,
+                h1: ({ children }) => <h1 className="text-heading font-bold my-4 text-ink">{children}</h1>,
+                h2: ({ children }) => <h2 className="text-title font-bold my-2 text-ink">{children}</h2>,
+                h3: ({ children }) => <h3 className="text-body font-bold my-1 text-ink">{children}</h3>,
                 code: ({ children }) => (
-                  <code className="bg-slate-100 dark:bg-slate-800/80 px-1.5 py-0.5 rounded font-code text-xs text-primary dark:text-indigo-300 border border-slate-200 dark:border-slate-700">
+                  <code className="bg-well px-1.5 py-0.5 rounded-sm font-mono text-caption text-ink border border-rule">
                     {children}
                   </code>
                 ),
                 pre: ({ children }) => (
-                  <pre className="bg-slate-100 dark:bg-[#070913] p-md rounded-xl font-code text-xs overflow-x-auto my-md border border-slate-200 dark:border-slate-800 shadow-sm text-slate-900 dark:text-slate-100">
+                  <pre className="bg-well p-4 rounded-md font-mono text-caption overflow-x-auto my-4 border border-rule text-ink">
                     {children}
                   </pre>
                 ),
                 table: ({ children }) => (
-                  <div className="overflow-x-auto my-md">
-                    <table className="w-full text-left border-collapse border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto my-4">
+                    <table className="w-full text-left border-collapse border border-rule rounded-md overflow-hidden">
                       {children}
                     </table>
                   </div>
                 ),
                 th: ({ children }) => (
-                  <th className="bg-slate-100 dark:bg-slate-800/60 px-md py-sm font-label-md text-xs font-bold border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white">
+                  <th className="bg-well px-4 py-2 text-caption font-bold border-b border-rule text-ink">
                     {children}
                   </th>
                 ),
                 td: ({ children }) => (
-                  <td className="px-md py-sm border-b border-slate-200/60 dark:border-slate-800/60 text-body-sm font-body-sm text-slate-800 dark:text-slate-200">
+                  <td className="px-4 py-2 border-b border-rule text-small text-ink">
                     {children}
                   </td>
                 ),
@@ -105,15 +102,15 @@ export default function ChatMessage({ message, selectedModel }: ChatMessageProps
         {message.usage && <AnswerFooter usage={message.usage} notFound={message.status === "not_found"} />}
 
         {message.content && (
-          <div className="flex items-center gap-md pt-xs">
+          <div className="flex items-center gap-4 pt-1">
             <button
               type="button"
               onClick={() => navigator.clipboard.writeText(message.content)}
-              className="flex items-center justify-center w-8 h-8 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-primary hover:bg-slate-200/50 dark:hover:bg-white/10 transition-colors"
+              className="flex items-center justify-center w-8 h-8 -ml-1.5 rounded-md text-graphite hover:text-ink hover:bg-well transition-colors"
               aria-label="Copy the answer"
               title="Copy the answer"
             >
-              <span className="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
+              <Icon name="content_copy" size={16} />
             </button>
           </div>
         )}
@@ -142,7 +139,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
     <div className="relative group/footer inline-block">
       <p
         tabIndex={hasSplit ? 0 : undefined}
-        className="text-xs text-slate-600 dark:text-slate-400 font-label-md rounded"
+        className="text-caption text-graphite rounded-sm"
       >
         {usage.model} · {usage.seconds.toFixed(1)} s
         {usage.first_token_s != null ? ` (first words ${usage.first_token_s.toFixed(1)} s)` : ""} ·{" "}
@@ -152,7 +149,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
       {hasSplit && (
         <div
           role="tooltip"
-          className="hidden group-hover/footer:block group-focus-within/footer:block absolute left-0 bottom-full mb-1 z-20 w-64 p-3 rounded-xl bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 shadow-xl text-[11px] text-slate-600 dark:text-slate-300"
+          className="hidden group-hover/footer:block group-focus-within/footer:block absolute left-0 bottom-full mb-1 z-20 w-64 p-3 rounded-md bg-sheet border border-rule shadow-dialog text-caption text-graphite"
         >
           {Object.keys(stages).length > 0 && (
             <table className="w-full mb-2">
@@ -167,7 +164,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
             </table>
           )}
           {Object.keys(costs).length > 0 && (
-            <table className="w-full border-t border-slate-200 dark:border-slate-800">
+            <table className="w-full border-t border-rule">
               <tbody>
                 {Object.entries(costs).map(([k, v]) => (
                   <tr key={k}>
@@ -178,7 +175,7 @@ function AnswerFooter({ usage, notFound }: { usage: AnswerUsage; notFound: boole
               </tbody>
             </table>
           )}
-          <p className="mt-1 text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-graphite">
             {usage.llm_calls} model call{usage.llm_calls === 1 ? "" : "s"}: {usage.input_tokens.toLocaleString()} in,{" "}
             {usage.output_tokens.toLocaleString()} out
           </p>

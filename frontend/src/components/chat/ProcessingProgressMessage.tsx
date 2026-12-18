@@ -1,6 +1,7 @@
 "use client";
 
 import { displayFileName } from "@/lib/boxes";
+import Icon from "@/components/ui/Icon";
 
 interface ProcessingProgressMessageProps {
   fileName: string;
@@ -59,11 +60,11 @@ export default function ProcessingProgressMessage({
         : steps[Math.max(0, currentStep - 1)].label;
 
   return (
-    <div className="w-full max-w-[800px] my-md fade-in">
+    <div className="w-full max-w-reading my-4">
       <p className="sr-only" role="status">
         {spoken}
       </p>
-      <div className="bg-surface-container-lowest dark:bg-[#0c1021] border border-outline-variant/30 dark:border-slate-800/80 rounded-2xl p-md shadow-md glass-card flex flex-col md:flex-row items-start md:items-center gap-md relative overflow-hidden">
+      <div className="bg-sheet border border-rule rounded-md p-4 flex flex-col md:flex-row items-start md:items-center gap-4 relative overflow-hidden">
         {/* Circular Progress Ring around PDF Icon */}
         <div className="relative w-20 h-20 flex items-center justify-center shrink-0 mx-auto md:mx-0">
           <svg className="w-20 h-20 -rotate-90" viewBox="0 0 70 70">
@@ -72,7 +73,7 @@ export default function ProcessingProgressMessage({
               cx="35"
               cy="35"
               r={radius}
-              className="stroke-surface-container-high dark:stroke-slate-800"
+              className="stroke-well"
               strokeWidth="5"
               fill="transparent"
             />
@@ -81,7 +82,7 @@ export default function ProcessingProgressMessage({
               cx="35"
               cy="35"
               r={radius}
-              className="stroke-primary transition-all duration-500 ease-out"
+              className="stroke-ink transition-all duration-500 ease-out"
               strokeWidth="5"
               strokeDasharray={circumference}
               strokeDashoffset={strokeDashoffset}
@@ -91,23 +92,23 @@ export default function ProcessingProgressMessage({
           </svg>
 
           {/* Center PDF Icon */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-primary">
-            <span aria-hidden="true" className="material-symbols-outlined text-[24px]">description</span>
-            <span className="font-label-md text-[11px] font-bold text-on-surface">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-ink">
+            <Icon name="description" size={22} />
+            <span className="text-caption font-bold text-ink">
               {progressPercent}%
             </span>
           </div>
         </div>
 
         {/* Details & Pipeline Checklist */}
-        <div className="flex-1 w-full space-y-xs">
+        <div className="flex-1 w-full space-y-1">
           {/* File Header */}
           <div className="flex items-center justify-between">
-            <div className="truncate max-w-[280px] sm:max-w-[400px]">
-              <h4 className="font-headline-md text-sm font-bold text-on-surface truncate">
+            <div className="truncate max-w-70 sm:max-w-100">
+              <h4 className="text-small font-bold text-ink truncate">
                 {displayFileName(fileName)}
               </h4>
-              <p className="font-body-sm text-xs text-on-surface-variant">
+              <p className="text-caption text-graphite">
                 {fileSizeMb ? `${fileSizeMb} MB` : "Document Ingestion"}
                 {strategyTier ? ` • Tier: ${strategyTier}` : ""}
               </p>
@@ -116,20 +117,18 @@ export default function ProcessingProgressMessage({
             {/* Status Badge */}
             <div>
               {uploadState === "indexed" ? (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-600/40 flex items-center gap-1">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">check_circle</span>
+                <span className="px-2.5 py-1 rounded-full text-caption font-bold bg-tick-wash text-tick border border-tick/40 flex items-center gap-1">
+                  <Icon name="check_circle" size={14} />
                   <span>Indexed</span>
                 </span>
               ) : uploadState === "error" ? (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/40 flex items-center gap-1">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
+                <span className="px-2.5 py-1 rounded-full text-caption font-bold bg-query-wash text-query border border-query/40 flex items-center gap-1">
+                  <Icon name="error" size={14} />
                   <span>Failed</span>
                 </span>
               ) : (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/30 flex items-center gap-1 animate-pulse">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] animate-spin">
-                    progress_activity
-                  </span>
+                <span className="px-2.5 py-1 rounded-full text-caption font-bold bg-ink/8 text-ink border border-ink/30 flex items-center gap-1 animate-pulse">
+                  <Icon name="progress_activity" size={14} className="animate-spin" />
                   <span>Processing</span>
                 </span>
               )}
@@ -137,32 +136,32 @@ export default function ProcessingProgressMessage({
           </div>
 
           {/* Progress Steps List */}
-          <div className="space-y-1 pt-xs border-t border-outline-variant/20">
+          <div className="space-y-1 pt-1 border-t border-rule">
             {steps.map((step) => {
               const isDone = currentStep > step.id || uploadState === "indexed";
               const isCurrent = currentStep === step.id && uploadState !== "indexed";
 
               return (
-                <div key={step.id} className="flex items-center gap-xs text-xs">
+                <div key={step.id} className="flex items-center gap-1 text-caption">
                   <span
                     aria-hidden="true"
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-caption font-bold ${
                       isDone
-                        ? "bg-emerald-700 text-white"
+                        ? "bg-tick text-on-ink"
                         : isCurrent
-                        ? "bg-primary text-on-primary animate-pulse"
-                        : "bg-surface-container text-on-surface-variant"
+                        ? "bg-ink text-on-ink animate-pulse"
+                        : "bg-well text-graphite"
                     }`}
                   >
                     {isDone ? "✓" : step.id}
                   </span>
                   <span
-                    className={`font-body-sm ${
+                    className={` ${
                       isDone
-                        ? "text-on-surface font-medium"
+                        ? "text-ink font-medium"
                         : isCurrent
-                        ? "text-primary font-bold"
-                        : "text-on-surface-variant"
+                        ? "text-ink font-bold"
+                        : "text-graphite"
                     }`}
                   >
                     {step.label}

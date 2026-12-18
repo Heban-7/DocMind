@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useRef } from "react";
+import Icon from "@/components/ui/Icon";
 
 interface FileDropzoneProps {
   onUpload: (file: File) => void;
@@ -56,28 +57,24 @@ export default function FileDropzone({ onUpload, uploadState }: FileDropzoneProp
           setIsDragging(false);
           take(e.dataTransfer.files[0]);
         }}
-        className={`w-full border-2 border-dashed rounded-xl p-md text-center transition-all cursor-pointer disabled:cursor-progress ${
+        className={`w-full border-2 border-dashed rounded-md p-4 text-center transition-all cursor-pointer disabled:cursor-progress ${
           isDragging
-            ? "border-primary bg-primary/10"
-            : "border-slate-400 dark:border-slate-600 hover:border-primary hover:bg-surface-container-high/50"
+            ? "border-ink bg-ink/8"
+            : "border-line hover:border-ink hover:bg-well"
         }`}
       >
         {uploadState === "idle" && (
           <>
-            <span aria-hidden="true" className="material-symbols-outlined text-slate-600 dark:text-slate-400 text-[26px] mb-xs block">
-              upload_file
-            </span>
-            <span className="block font-body-sm text-sm font-bold text-slate-800 dark:text-slate-100">Upload a PDF</span>
-            <span className="block font-body-sm text-xs text-slate-600 dark:text-slate-400">Drag and drop, or choose a file</span>
+            <Icon name="upload_file" size={24} className="text-graphite mb-1 block" />
+            <span className="block text-small font-bold text-ink">Upload a PDF</span>
+            <span className="block text-caption text-graphite">Drag and drop, or choose a file</span>
           </>
         )}
 
         {busy && (
           <>
-            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[26px] mb-xs block animate-spin">
-              progress_activity
-            </span>
-            <span className="block font-body-sm text-sm font-bold text-primary">
+            <Icon name="progress_activity" size={24} className="text-ink mb-1 block animate-spin" />
+            <span className="block text-small font-bold text-ink">
               {uploadState === "uploading" ? "Uploading…" : "Reading the PDF…"}
             </span>
           </>
@@ -85,25 +82,21 @@ export default function FileDropzone({ onUpload, uploadState }: FileDropzoneProp
 
         {uploadState === "indexed" && (
           <>
-            <span aria-hidden="true" className="material-symbols-outlined text-emerald-700 dark:text-emerald-400 text-[26px] mb-xs block">
-              add_circle
-            </span>
-            <span className="block font-body-sm text-sm font-bold text-slate-800 dark:text-slate-100">Upload another PDF</span>
+            <Icon name="add_circle" size={24} className="text-tick mb-1 block" />
+            <span className="block text-small font-bold text-ink">Upload another PDF</span>
           </>
         )}
 
         {uploadState === "error" && (
           <>
-            <span aria-hidden="true" className="material-symbols-outlined text-red-700 dark:text-red-300 text-[26px] mb-xs block">
-              error
-            </span>
-            <span className="block font-body-sm text-sm font-bold text-red-700 dark:text-red-300">Upload failed. Try again</span>
-            <span className="block font-body-sm text-xs text-slate-600 dark:text-slate-400">The reason is shown at the top of the chat</span>
+            <Icon name="error" size={24} className="text-query mb-1 block" />
+            <span className="block text-small font-bold text-query">Upload failed. Try again</span>
+            <span className="block text-caption text-graphite">The reason is shown at the top of the chat</span>
           </>
         )}
       </button>
       {refused && (
-        <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-2 text-caption text-query">
           {refused}
         </p>
       )}

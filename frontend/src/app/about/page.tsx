@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import Icon from "@/components/ui/Icon";
 
 const techStack = [
   {
@@ -75,16 +76,16 @@ export default function AboutPage() {
   const currentArch = archTabs.find((a) => a.id === activeArch) || archTabs[0];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#03050f] text-slate-900 dark:text-white transition-colors">
+    <div className="min-h-screen bg-paper text-ink transition-colors">
       <Navbar />
 
-      <main className="pt-28 pb-xl px-margin-mobile md:px-lg max-w-[1200px] mx-auto min-h-screen">
+      <main className="pt-28 pb-12 px-4 md:px-6 max-w-6xl mx-auto min-h-screen">
         {/* Bento Layout Hero */}
-        <div className="bento-grid gap-lg">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
           {/* Profile Card */}
           <div className="col-span-1 md:col-span-4 h-full">
-            <div className="bg-white dark:bg-[#0c1021] p-lg rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center text-center h-full hover:border-primary/50 transition-all shadow-md">
-              <div className="w-44 h-44 md:w-48 md:h-48 rounded-full overflow-hidden mb-lg border-4 border-primary/30 p-1.5 shadow-xl transition-transform duration-300 hover:scale-105">
+            <div className="bg-sheet p-6 rounded-md border border-rule flex flex-col items-center text-center h-full hover:border-line transition-all">
+              <div className="w-44 h-44 md:w-48 md:h-48 rounded-full overflow-hidden mb-6 border-4 border-ink/30 p-1.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   className="w-full h-full object-cover rounded-full"
@@ -92,40 +93,40 @@ export default function AboutPage() {
                   src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXXaYuH-XGg29hnT8g_s3v6H_PUCEgF7l1JjdryX4gRFtFRJk_au1de6Caq4Wgxmy1bzRDvQLsObtN6R_j6hmKT8yHf4p4WL0q69BqlWELpaY0ztshFOtLmg62qEhWaiAZ1DpgbbcSutPzi7A_FZDPwm7F19rby9tFEHNIXcBBZP6YM3ucWeZeUM7mFschQx3lapTnYRe006frxXv5QRvLryqQ2To9_npaS3Z24v2VzZ6Pdu6en6wGvl_o8inZP7NRJStMnqudQN5t"
                 />
               </div>
-              <h1 className="font-headline-lg text-2xl font-bold text-slate-900 dark:text-white mb-xs">
+              <h1 className="text-heading font-bold text-ink mb-1">
                 Liul Teshome
               </h1>
-              <p className="font-label-md text-sm font-bold text-primary mb-md">
+              <p className="text-small font-bold text-ink mb-4">
                 Systems Architect &amp; Founder
               </p>
-              <div className="flex gap-md justify-center mb-lg">
+              <div className="flex gap-4 justify-center mb-6">
                 <a
-                  className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
+                  className="w-9 h-9 rounded-full bg-well flex items-center justify-center text-ink hover:text-ink hover:bg-ink/8 transition-all"
                   href="mailto:liuljima1896@gmail.com"
                   aria-label="Email" title="Email"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">mail</span>
+                  <Icon name="mail" size={18} />
                 </a>
                 <a
-                  className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
+                  className="w-9 h-9 rounded-full bg-well flex items-center justify-center text-ink hover:text-ink hover:bg-ink/8 transition-all"
                   href="https://www.linkedin.com/in/liul-j-teshome"
                   target="_blank"
                   rel="noreferrer"
                   aria-label="LinkedIn" title="LinkedIn"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">link</span>
+                  <Icon name="link" size={18} />
                 </a>
                 <a
-                  className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-primary hover:bg-primary/10 transition-all"
+                  className="w-9 h-9 rounded-full bg-well flex items-center justify-center text-ink hover:text-ink hover:bg-ink/8 transition-all"
                   href="https://github.com/Heban-7"
                   target="_blank"
                   rel="noreferrer"
                   aria-label="GitHub" title="GitHub"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">terminal</span>
+                  <Icon name="terminal" size={18} />
                 </a>
               </div>
-              <p className="font-body-sm text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-caption text-graphite leading-relaxed">
                 Dedicated to bridging the gap between unstructured document chaos and enterprise-grade intelligence. Building the future of contextual reasoning.
               </p>
             </div>
@@ -133,44 +134,44 @@ export default function AboutPage() {
 
           {/* Mission Section */}
           <div className="col-span-1 md:col-span-8">
-            <div className="bg-white dark:bg-[#0c1021] p-xl rounded-2xl border border-slate-200 dark:border-slate-800 h-full relative overflow-hidden flex flex-col justify-between shadow-md">
-              <div className="absolute top-0 right-0 w-64 h-64 opacity-5 pointer-events-none text-slate-900 dark:text-white">
-                <span aria-hidden="true" className="material-symbols-outlined text-[140px]">architecture</span>
+            <div className="bg-sheet p-12 rounded-md border border-rule h-full relative overflow-hidden flex flex-col justify-between">
+              <div className="absolute top-0 right-0 w-64 h-64 opacity-5 pointer-events-none text-ink">
+                <Icon name="architecture" size={120} />
               </div>
               <div>
-                <span className="font-label-md text-xs font-bold text-primary uppercase tracking-widest mb-xs block">
+                <span className="text-caption font-bold text-ink mb-1 block">
                   Architectural Pillars
                 </span>
-                <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white leading-tight mb-lg max-w-2xl">
+                <h2 className="text-heading md:text-heading font-bold text-ink leading-tight mb-6 max-w-2xl">
                   Solving Structure Collapse, Context Poverty, and Provenance Blindness.
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-md">
-                <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
-                  <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">grid_view</span>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="p-4 rounded-md bg-paper border border-rule hover:border-ink/40 transition-all">
+                  <div className="flex items-center gap-1 text-ink mb-1 font-bold text-caption">
+                    <Icon name="grid_view" size={18} />
                     <span>Structure Collapse</span>
                   </div>
-                  <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-small text-graphite leading-relaxed">
                     Preventing table fragmentation and reading order destruction during PDF ingestion.
                   </p>
                 </div>
-                <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
-                  <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">history_edu</span>
+                <div className="p-4 rounded-md bg-paper border border-rule hover:border-ink/40 transition-all">
+                  <div className="flex items-center gap-1 text-ink mb-1 font-bold text-caption">
+                    <Icon name="history_edu" size={18} />
                     <span>Context Poverty</span>
                   </div>
-                  <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-small text-graphite leading-relaxed">
                     Ensuring every query maintains persistent conversation state via LangGraph.
                   </p>
                 </div>
-                <div className="p-md rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-primary/40 transition-all">
-                  <div className="flex items-center gap-xs text-primary mb-xs font-bold text-xs">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">verified_user</span>
+                <div className="p-4 rounded-md bg-paper border border-rule hover:border-ink/40 transition-all">
+                  <div className="flex items-center gap-1 text-ink mb-1 font-bold text-caption">
+                    <Icon name="verified_user" size={18} />
                     <span>Provenance Blindness</span>
                   </div>
-                  <p className="font-body-sm text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-small text-graphite leading-relaxed">
                     Boxing each cited figure on the page that prints it, so a reader can check it in a second.
                   </p>
                 </div>
@@ -179,14 +180,14 @@ export default function AboutPage() {
           </div>
 
           {/* Interactive Technology Stack */}
-          <div className="col-span-1 md:col-span-12 my-md">
-            <div className="bg-white dark:bg-[#0c1021] p-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-md mb-lg">
+          <div className="col-span-1 md:col-span-12 my-4">
+            <div className="bg-sheet p-12 rounded-md border border-rule">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
                 <div>
-                  <h3 className="font-headline-md text-xl font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-title font-bold text-ink">
                     The Intelligence Stack
                   </h3>
-                  <p className="font-body-sm text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-caption text-graphite">
                     Click any technology module below to inspect its system role.
                   </p>
                 </div>
@@ -194,35 +195,33 @@ export default function AboutPage() {
                   href="https://github.com/Heban-7/DocMind"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-xs text-primary font-label-md text-xs font-bold hover:underline"
+                  className="flex items-center gap-1 text-ink text-caption font-bold hover:underline"
                 >
                   <span>Explore Source Code</span>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  <Icon name="arrow_forward" size={16} />
                 </a>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-md">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
                 {techStack.map((tech) => (
                   <button
                     key={tech.name}
                     onClick={() => setActiveTech(activeTech === tech.name ? null : tech.name)}
-                    className={`p-md rounded-xl border transition-all text-left flex flex-col justify-between h-36 ${
+                    className={`p-4 rounded-md border transition-all text-left flex flex-col justify-between h-36 ${
                       activeTech === tech.name
-                        ? "bg-primary text-on-primary border-primary shadow-lg scale-105"
-                        : "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-primary/50 text-slate-900 dark:text-white"
+                        ? "bg-ink text-on-ink border-ink"
+                        : "bg-paper border-rule hover:border-line text-ink"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
-                      <span aria-hidden="true" className="material-symbols-outlined text-[24px]">
-                        {tech.icon}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-wider opacity-70">
+                      <Icon name={tech.icon} size={22} />
+                      <span className="text-caption opacity-70">
                         {tech.category}
                       </span>
                     </div>
                     <div>
-                      <h4 className="font-label-md font-bold text-sm mb-0.5">{tech.name}</h4>
-                      <p className="text-[11px] opacity-80 line-clamp-2">{tech.desc}</p>
+                      <h4 className="font-bold text-small mb-0.5">{tech.name}</h4>
+                      <p className="text-caption opacity-80 line-clamp-2">{tech.desc}</p>
                     </div>
                   </button>
                 ))}
@@ -232,46 +231,44 @@ export default function AboutPage() {
 
           {/* Interactive Pipeline Architecture Breakdown */}
           <div className="col-span-1 md:col-span-12 scroll-mt-24" id="pipeline">
-            <div className="bg-white dark:bg-[#0c1021] p-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md">
-              <div className="mb-lg">
-                <span className="font-label-md text-xs font-bold text-primary uppercase tracking-widest block mb-xs">
+            <div className="bg-sheet p-12 rounded-md border border-rule">
+              <div className="mb-6">
+                <span className="text-caption font-bold text-ink block mb-1">
                   Refinery Pipeline Interactive Tour
                 </span>
-                <h3 className="font-headline-md text-xl font-bold text-slate-900 dark:text-white">
+                <h3 className="text-title font-bold text-ink">
                   How DocMind Processes Complex Documents
                 </h3>
               </div>
 
               {/* Step Tabs */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-xs bg-slate-100 dark:bg-slate-900 p-1 rounded-xl mb-lg border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-1 bg-well p-1 rounded-md mb-6 border border-rule">
                 {archTabs.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveArch(tab.id)}
-                    className={`flex items-center justify-center gap-xs py-2 px-md rounded-lg font-label-md text-xs transition-all ${
+                    className={`flex items-center justify-center gap-1 py-2 px-4 rounded-md  text-caption transition-all ${
                       activeArch === tab.id
-                        ? "bg-primary text-on-primary font-bold shadow-md"
-                        : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                        ? "bg-ink text-on-ink font-bold"
+                        : "text-ink hover:text-ink"
                     }`}
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                    <Icon name={tab.icon} size={16} />
                     <span>{tab.title}</span>
                   </button>
                 ))}
               </div>
 
               {/* Step Detail Card */}
-              <div className="p-lg rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-start gap-md">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[24px]">
-                    {currentArch.icon}
-                  </span>
+              <div className="p-6 rounded-md bg-paper border border-rule flex items-start gap-4">
+                <div className="w-10 h-10 rounded-md bg-ink/8 text-ink flex items-center justify-center flex-shrink-0">
+                  <Icon name={currentArch.icon} size={22} />
                 </div>
                 <div>
-                  <h4 className="font-headline-md text-base font-bold text-slate-900 dark:text-white mb-xs">
+                  <h4 className="text-body font-bold text-ink mb-1">
                     {currentArch.title}
                   </h4>
-                  <p className="font-body-md text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-small text-graphite leading-relaxed">
                     {currentArch.detail}
                   </p>
                 </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchModels, fetchUsage } from "@/lib/api";
 import type { ModelCatalog, ModelInfo, UsageReport } from "@/lib/types";
+import Icon from "@/components/ui/Icon";
 
 interface ModelPickerProps {
   value: string;
@@ -106,12 +107,12 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={`Model: ${active?.label || "default"}. Change the model`}
-        className="flex items-center gap-xs px-2.5 py-1.5 text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors rounded-lg hover:bg-slate-200/50 dark:hover:bg-white/10 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60"
+        className="flex items-center gap-1 px-2.5 py-1.5 text-ink hover:text-ink transition-colors rounded-md hover:bg-well border border-line bg-well"
         title="Choose the model that writes the answer"
       >
-        <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">smart_toy</span>
-        <span className="font-label-md text-[12px] font-bold text-slate-900 dark:text-white">{active?.label || "Default model"}</span>
-        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">{open ? "expand_less" : "expand_more"}</span>
+        <Icon name="smart_toy" size={16} className="text-ink" />
+        <span className="text-small font-bold text-ink">{active?.label || "Default model"}</span>
+        <Icon name={open ? "expand_less" : "expand_more"} size={14} />
       </button>
 
       {open && (
@@ -119,24 +120,24 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
           ref={box}
           role="dialog"
           aria-label="Choose a model"
-          className="fixed inset-x-4 bottom-32 sm:absolute sm:inset-x-auto sm:left-0 sm:bottom-12 sm:w-[23rem] max-h-[65vh] overflow-y-auto bg-white dark:bg-[#0e1329] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-2xl z-50 fade-in"
+          className="fixed inset-x-4 bottom-32 sm:absolute sm:inset-x-auto sm:left-0 sm:bottom-12 sm:w-[23rem] max-h-[65vh] overflow-y-auto bg-sheet border border-rule rounded-md p-3 shadow-dialog z-50"
         >
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
-            <span className="text-xs uppercase font-bold text-slate-600 dark:text-slate-400">Model for answers</span>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-bold">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-rule">
+            <span className="text-caption font-bold text-graphite">Model for answers</span>
+            <span className="text-caption px-2 py-0.5 rounded-sm bg-ink/8 text-ink font-bold">
               {budgetReached ? "budget reached" : `${models.filter((m) => m.available).length} available`}
             </span>
           </div>
           {budgetReached && usage && (
-            <p className="text-[11px] text-amber-700 dark:text-amber-400 mb-2">
+            <p className="text-caption text-query mb-2">
               This month&apos;s spending (${usage.spent_usd.toFixed(2)} of ${usage.cap_usd.toFixed(2)}) has reached its cap; answers resume next month.
             </p>
           )}
-          {providers.length === 0 && <p className="text-[11px] text-slate-500 px-1">Using the server&apos;s default model.</p>}
+          {providers.length === 0 && <p className="text-caption text-graphite px-1">Using the server&apos;s default model.</p>}
 
           {providers.map((provider) => (
             <section key={provider} className="mb-3 last:mb-0" aria-label={provider}>
-              <h3 className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-1 mb-1">{provider}</h3>
+              <h3 className="text-caption font-bold text-graphite px-1 mb-1">{provider}</h3>
               <ul className="space-y-1">
                 {models
                   .filter((m) => m.provider === provider)
@@ -157,31 +158,31 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
                             setOpen(false);
                             button.current?.focus();
                           }}
-                          className={`w-full text-left px-2 py-1.5 rounded-xl transition-colors ${
+                          className={`w-full text-left px-2 py-1.5 rounded-md transition-colors ${
                             selected
-                              ? "bg-primary/10 text-primary"
+                              ? "bg-ink/8 text-ink"
                               : lock
                                 ? "opacity-60 cursor-not-allowed"
-                                : "hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                                : "hover:bg-well"
                           }`}
                         >
                           <span className="flex items-center gap-1 flex-wrap">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">{m.label}</span>
+                            <span className="text-caption font-bold text-ink">{m.label}</span>
                             {m.default && <Badge tone="green">Default</Badge>}
                             {m.id === best && <Badge tone="blue">Best score</Badge>}
                             {m.id === fastest && <Badge tone="blue">Fastest</Badge>}
                             {free && <Badge tone="amber">{free}</Badge>}
                             {lock && <Badge tone="gray">{lock}</Badge>}
-                            {selected && <span className="material-symbols-outlined text-sm ml-auto" aria-hidden="true">check</span>}
+                            {selected && <Icon name="check" size={16} className="ml-auto" />}
                           </span>
-                          <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="block text-caption text-graphite">
                             {m.price.input_per_m == null || m.price.output_per_m == null
                               ? m.price.note || "price not published"
                               : `${perMillion(m.price.input_per_m)} in / ${perMillion(m.price.output_per_m)} out per 1M tokens`}
                             {cost ? ` · ${cost}` : ""}
                           </span>
                           {m.benchmark?.correct_pct != null && (
-                            <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                            <span className="block text-caption text-graphite">
                               {m.benchmark.correct_pct}% right on the 142 test questions
                               {m.benchmark.first_token_p50_s != null ? ` · first words in ${m.benchmark.first_token_p50_s} s` : ""}
                             </span>
@@ -194,7 +195,7 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
             </section>
           ))}
           {catalog?.prices_checked_on && (
-            <p className="text-[11px] text-slate-600 dark:text-slate-400 px-1 pt-1 border-t border-slate-200 dark:border-slate-800">
+            <p className="text-caption text-graphite px-1 pt-1 border-t border-rule">
               Prices as of {catalog.prices_checked_on}, from each provider&apos;s pricing page.
               {catalog.typical_answer_tokens
                 ? ` A typical answer reads ${catalog.typical_answer_tokens.input.toLocaleString()} tokens and writes ${catalog.typical_answer_tokens.output}.`
@@ -209,10 +210,10 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
 
 function Badge({ tone, children }: { tone: "green" | "blue" | "amber" | "gray"; children: React.ReactNode }) {
   const cls = {
-    green: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
-    blue: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
-    amber: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30",
-    gray: "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/30",
+    green: "bg-tick-wash text-tick border-tick/40",
+    blue: "bg-well text-ink border-rule",
+    amber: "bg-query-wash text-query border-query/40",
+    gray: "bg-well text-graphite border-rule",
   }[tone];
-  return <span className={`text-[9px] px-1.5 rounded font-bold border ${cls}`}>{children}</span>;
+  return <span className={`text-caption px-1.5 rounded-sm font-bold border ${cls}`}>{children}</span>;
 }

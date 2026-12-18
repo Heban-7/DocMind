@@ -6,6 +6,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
+import Icon from "@/components/ui/Icon";
 
 function LoginForm() {
   const router = useRouter();
@@ -48,10 +49,10 @@ function LoginForm() {
   const displayError = localError || authError;
 
   return (
-    <div className="w-full max-w-[440px] bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 shadow-2xl relative z-10 fade-in">
+    <div className="w-full max-w-md bg-sheet border border-rule rounded-md p-8 sm:p-10 shadow-dialog relative z-10">
       {/* Header */}
       <div className="text-center mb-8">
-        <div className="w-12 h-12 rounded-2xl overflow-hidden mx-auto mb-4 shadow-sm border border-primary/20">
+        <div className="w-12 h-12 rounded-md overflow-hidden mx-auto mb-4 border border-ink/20">
           <Image
             src="/logo.jpg"
             alt="DocMind Logo"
@@ -60,19 +61,19 @@ function LoginForm() {
             className="w-full h-full object-cover"
           />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-2">
+        <h1 className="text-heading sm:text-heading font-bold text-ink tracking-tight mb-2">
           {isRegisterMode ? "Create Account" : "Sign In to DocMind"}
         </h1>
 
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-small text-graphite">
           Enterprise Document Intelligence Refinery
         </p>
       </div>
 
       {/* Error Banner */}
       {displayError && (
-        <div role="alert" className="mb-6 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
-          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">error</span>
+        <div role="alert" className="mb-6 p-3 rounded-md bg-query-wash border border-query/40 text-small text-query flex items-center gap-2">
+          <Icon name="error" size={18} />
           <span>{displayError}</span>
         </div>
       )}
@@ -80,7 +81,7 @@ function LoginForm() {
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label htmlFor="login-email" className="block text-small font-semibold text-ink mb-1.5">
             Email address
           </label>
           <input
@@ -91,12 +92,12 @@ function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@company.com"
             autoComplete="email"
-            className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary transition-all"
+            className="w-full bg-paper border border-line rounded-md px-4 py-3 text-small text-ink placeholder-graphite focus:outline-none focus:ring-2 focus:ring-ink transition-all"
           />
         </div>
 
         <div>
-          <label htmlFor="login-password" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label htmlFor="login-password" className="block text-small font-semibold text-ink mb-1.5">
             Password
           </label>
           <input
@@ -109,9 +110,9 @@ function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
             autoComplete={isRegisterMode ? "new-password" : "current-password"}
-            className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary transition-all"
+            className="w-full bg-paper border border-line rounded-md px-4 py-3 text-small text-ink placeholder-graphite focus:outline-none focus:ring-2 focus:ring-ink transition-all"
           />
-          <p id="login-password-rule" className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+          <p id="login-password-rule" className="mt-1.5 text-caption text-graphite">
             At least 6 characters.
           </p>
         </div>
@@ -119,7 +120,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isSubmitting || authLoading}
-          className="w-full bg-primary hover:bg-primary/90 text-white py-3.5 px-4 rounded-xl font-bold text-sm transition-all shadow-md active:scale-[0.98] disabled:opacity-50 mt-2"
+          className="w-full bg-ink hover:bg-ink/85 text-on-ink py-3 px-4 rounded-md font-bold text-body disabled:opacity-50 mt-2"
         >
           {isSubmitting
             ? (isRegisterMode ? "Creating Account..." : "Signing In...")
@@ -129,16 +130,16 @@ function LoginForm() {
 
       {/* Toggle Register / Login */}
       <div className="relative flex items-center justify-center my-6">
-        <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+        <div className="w-full border-t border-rule" />
       </div>
 
-      <p className="text-center text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-center text-small text-graphite">
         {isRegisterMode ? (
           <>
             Already have an account?{" "}
             <button
               onClick={() => { setIsRegisterMode(false); setLocalError(null); clearError(); }}
-              className="text-primary font-bold hover:underline"
+              className="text-ink font-bold hover:underline"
             >
               Sign In
             </button>
@@ -148,7 +149,7 @@ function LoginForm() {
             Don&apos;t have an account?{" "}
             <button
               onClick={() => { setIsRegisterMode(true); setLocalError(null); clearError(); }}
-              className="text-primary font-bold hover:underline"
+              className="text-ink font-bold hover:underline"
             >
               Create Account
             </button>
@@ -164,11 +165,10 @@ export default function LoginPage() {
     <>
       <Navbar />
 
-      <main className="min-h-screen pt-24 pb-16 px-4 flex items-center justify-center relative bg-slate-50 dark:bg-[#03050f] transition-colors duration-300">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary/10 rounded-full blur-[140px] pointer-events-none -z-0" />
+      <main className="min-h-screen pt-24 pb-16 px-4 flex items-center justify-center relative bg-paper transition-colors duration-300">
         <Suspense fallback={
-          <div className="text-slate-500 flex items-center gap-2">
-            <span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>
+          <div className="text-graphite flex items-center gap-2">
+            <Icon name="progress_activity" className="animate-spin" />
             <span>Loading authentication form...</span>
           </div>
         }>

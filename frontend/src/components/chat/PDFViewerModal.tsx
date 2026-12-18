@@ -6,10 +6,11 @@ import { useState } from "react";
 import Modal from "@/components/ui/Modal";
 import { fetchPdfLink } from "@/lib/api";
 import type { PageBox } from "@/lib/types";
+import Icon from "@/components/ui/Icon";
 
 const PdfPageViewer = dynamic(() => import("@/components/pdf/PdfPageViewer"), {
   ssr: false,
-  loading: () => <p className="text-sm text-slate-500 p-4 text-center">Loading the viewer…</p>,
+  loading: () => <p className="text-small text-graphite p-4 text-center">Loading the viewer…</p>,
 });
 
 interface PDFViewerModalProps {
@@ -64,10 +65,10 @@ export default function PDFViewerModal({
 
   return (
     <Modal open={isOpen} onClose={close} title={`${fileName}, page ${pageNumber}`} hideTitle className="w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div className="px-4 py-3 border-b border-rule flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-bold text-sm text-slate-900 dark:text-white truncate" title={fileName}>{fileName}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="font-bold text-small text-ink truncate" title={fileName}>{fileName}</p>
+          <p className="text-caption text-graphite">
             Cited on page {pageNumber}
             {printedPage && printedPage !== String(pageNumber) ? ` (printed page ${printedPage})` : ""}
           </p>
@@ -77,20 +78,20 @@ export default function PDFViewerModal({
             <button
               type="button"
               onClick={openInTab}
-              className="p-2 text-slate-500 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+              className="p-2 text-graphite hover:text-ink hover:bg-well rounded-md"
               aria-label="Open the PDF in a new tab"
               title="Open the PDF in a new tab"
             >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">open_in_new</span>
+              <Icon name="open_in_new" />
             </button>
           )}
           <button
             type="button"
             onClick={close}
-            className="p-2 text-slate-500 hover:text-red-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+            className="p-2 text-graphite hover:text-query hover:bg-well rounded-md"
             aria-label="Close"
           >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            <Icon name="close" />
           </button>
         </div>
       </div>
@@ -100,31 +101,31 @@ export default function PDFViewerModal({
           {docId ? (
             <PdfPageViewer docId={docId} page={page} onPageChange={setTurned} boxes={boxes} boxesPage={pageNumber} />
           ) : (
-            <p className="p-6 text-center text-sm text-slate-500">The PDF of this document is not available.</p>
+            <p className="p-6 text-center text-small text-graphite">The PDF of this document is not available.</p>
           )}
         </div>
-        <aside className="w-full md:w-80 p-4 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 overflow-y-auto space-y-4">
+        <aside className="w-full md:w-80 p-4 border-t md:border-t-0 md:border-l border-rule overflow-y-auto space-y-4">
           <div>
-            <h3 className="text-[11px] uppercase font-bold tracking-wider text-slate-500 mb-1">On the page</h3>
-            <p className="text-sm text-slate-700 dark:text-slate-200 flex items-start gap-2">
-              {boxes.length > 0 && <span className="mt-1 inline-block w-3 h-3 rounded-sm border-2 border-blue-600 bg-blue-500/20 shrink-0" aria-hidden="true" />}
+            <h3 className="text-caption font-bold text-graphite mb-1">On the page</h3>
+            <p className="text-small text-ink flex items-start gap-2">
+              {boxes.length > 0 && <span className="mt-1 inline-block w-3 h-3 rounded-sm border-2 border-highlight-line bg-highlight/30 shrink-0" aria-hidden="true" />}
               <span>{note || (boxes.length ? "The region the citation points at." : "This citation points at the whole page.")}</span>
             </p>
             {turned != null && turned !== pageNumber && (
-              <button type="button" onClick={() => setTurned(null)} className="mt-2 text-xs text-primary hover:underline">
+              <button type="button" onClick={() => setTurned(null)} className="mt-2 text-caption text-ink hover:underline">
                 Back to the cited page
               </button>
             )}
           </div>
           {excerpt && (
             <div>
-              <h3 className="text-[11px] uppercase font-bold tracking-wider text-slate-500 mb-1">Evidence the answer used</h3>
-              <p className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-[13px] leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+              <h3 className="text-caption font-bold text-graphite mb-1">Evidence the answer used</h3>
+              <p className="p-3 rounded-md bg-paper border border-rule font-serif text-body text-ink whitespace-pre-wrap">
                 {excerpt}
               </p>
             </div>
           )}
-          {linkError && <p role="alert" className="text-xs text-red-600">{linkError}</p>}
+          {linkError && <p role="alert" className="text-caption text-query">{linkError}</p>}
         </aside>
       </div>
     </Modal>

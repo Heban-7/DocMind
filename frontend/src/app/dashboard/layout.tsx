@@ -4,7 +4,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-background text-on-surface overflow-hidden h-screen flex font-body-md">
+    <div className="bg-paper text-ink overflow-hidden h-screen flex">
       {children}
     </div>
   );

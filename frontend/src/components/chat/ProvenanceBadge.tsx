@@ -5,6 +5,7 @@ import { useState } from "react";
 import { boxNote, citationBoxes, displayFileName } from "@/lib/boxes";
 import type { ProvenanceCitation } from "@/lib/types";
 import PDFViewerModal from "./PDFViewerModal";
+import Icon from "@/components/ui/Icon";
 
 interface ProvenanceBadgeProps {
   citation: ProvenanceCitation;
@@ -34,17 +35,17 @@ export default function ProvenanceBadge({ citation, index }: ProvenanceBadgeProp
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/30 hover:border-primary px-3 py-1.5 rounded-xl transition-all group cursor-pointer min-w-0 text-left"
+        className="w-full flex items-center gap-1.5 bg-sheet border border-rule hover:border-ink px-3 py-1.5 rounded-md transition-all group cursor-pointer min-w-0 text-left"
         aria-label={`Open ${fileName} at page ${page}${boxes.length ? ", with the cited " + kind + " marked" : ""}`}
         title={citation.content_hash ? `Evidence hash ${citation.content_hash.slice(0, 12)}…` : undefined}
       >
-        {index != null && <span className="text-[11px] font-bold text-primary shrink-0">[{index}]</span>}
-        <span className="material-symbols-outlined text-primary text-sm shrink-0" aria-hidden="true">description</span>
-        <span className="text-xs text-on-surface-variant group-hover:text-primary font-medium truncate">
+        {index != null && <span className="text-caption font-bold text-ink shrink-0">[{index}]</span>}
+        <Icon name="description" size={16} className="text-ink shrink-0" />
+        <span className="text-caption text-graphite group-hover:text-ink font-medium truncate">
           {shortName(fileName)}, page {page}
           {printed}
         </span>
-        <span className="ml-auto text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+        <span className="ml-auto text-caption px-1.5 py-0.5 rounded-sm bg-well text-ink shrink-0">
           {kind}
         </span>
       </button>

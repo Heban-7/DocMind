@@ -1,289 +1,168 @@
 @import "tailwindcss";
 
-/* Enable class-based dark mode for Tailwind v4 */
+/* Class-based dark mode: <html class="dark"> */
 @variant dark (&:where(.dark, .dark *));
 
-/* ── DocMind Design Tokens ───────────────────────────────────────────────
+/* ── DocMind design tokens: "Show the receipts" ─────────────────────────────
+   Paper and ink, one highlighter that marks evidence and nothing else, green
+   and red only for a figure that matched or failed its check.
+
    Plain @theme (not inline): utilities read these as CSS variables, so the
-   .dark block below can change them. With `inline` the light values were
-   written into every utility and dark mode never reached the token classes. */
+   .dark block below changes every token class at once.
+
+   Tailwind's own palette, type scale, radii and shadows are reset, so a class
+   such as text-slate-400 or rounded-2xl produces nothing; `npm run lint:tokens`
+   also rejects them, with hex colours and pixel values in brackets. */
 @theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
 
-  /* ── Colors (M3-inspired palette) ── */
-  --color-primary: #3525cd;
-  --color-primary-container: #4f46e5;
-  --color-primary-fixed: #e2dfff;
-  --color-primary-fixed-dim: #c3c0ff;
-  --color-on-primary: #ffffff;
-  --color-on-primary-container: #dad7ff;
-  --color-on-primary-fixed: #0f0069;
-  --color-on-primary-fixed-variant: #3323cc;
-  --color-inverse-primary: #c3c0ff;
+  /* surfaces */
+  --color-paper: #f6f7f4; /* the page ground: cool ledger grey */
+  --color-sheet: #ffffff; /* panels, dialogs, the document page */
+  --color-well: #eceeea; /* sunken areas, hover, skeletons */
+  /* text and lines */
+  --color-ink: #1c2a39; /* text and primary buttons: 13.6:1 on paper */
+  --color-on-ink: #ffffff; /* text on an ink fill */
+  --color-graphite: #56616d; /* secondary text, icons: 5.9:1 on paper */
+  --color-line: #7b858f; /* borders of controls: 3.5:1 on paper */
+  --color-rule: #d5dbd6; /* hairlines between data */
+  /* evidence: the one accent */
+  --color-highlight: #f5c518; /* evidence marks and boxes, fill */
+  --color-highlight-line: #8a6800; /* evidence box outline: 5.2:1 on a white page */
+  --color-highlight-wash: #fcefb4; /* tint behind ink */
+  /* checks */
+  --color-tick: #1f7a4d; /* a figure that matched its evidence */
+  --color-tick-wash: #e2f1e8;
+  --color-query: #b3261e; /* a failed check, a page that needs review, an error */
+  --color-query-wash: #fbe7e4;
 
-  --color-secondary: #565e74;
-  --color-secondary-container: #dae2fd;
-  --color-secondary-fixed: #dae2fd;
-  --color-secondary-fixed-dim: #bec6e0;
-  --color-on-secondary: #ffffff;
-  --color-on-secondary-container: #5c647a;
-  --color-on-secondary-fixed: #131b2e;
-  --color-on-secondary-fixed-variant: #3f465c;
+  /* type: Atkinson Hyperlegible Next for what DocMind says, Source Serif 4 for
+     words quoted from a document, Noto Sans Ethiopic for Amharic in both */
+  --font-sans: var(--font-atkinson), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), var(--font-ethiopic), ui-serif, Georgia, serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 
-  --color-tertiary: #7e3000;
-  --color-tertiary-container: #a44100;
-  --color-tertiary-fixed: #ffdbcc;
-  --color-tertiary-fixed-dim: #ffb695;
-  --color-on-tertiary: #ffffff;
-  --color-on-tertiary-container: #ffd2be;
-  --color-on-tertiary-fixed: #351000;
-  --color-on-tertiary-fixed-variant: #7b2f00;
-
-  --color-error: #ba1a1a;
-  --color-error-container: #ffdad6;
-  --color-on-error: #ffffff;
-  --color-on-error-container: #93000a;
-
-  --color-surface: #f8f9ff;
-  --color-surface-dim: #cbdbf5;
-  --color-surface-bright: #f8f9ff;
-  --color-surface-container: #e5eeff;
-  --color-surface-container-low: #eff4ff;
-  --color-surface-container-high: #dce9ff;
-  --color-surface-container-highest: #d3e4fe;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-tint: #4d44e3;
-  --color-surface-variant: #d3e4fe;
-  --color-on-surface: #0b1c30;
-  --color-on-surface-variant: #464555;
-  --color-inverse-surface: #213145;
-  --color-inverse-on-surface: #eaf1ff;
-
-  --color-background: #f8f9ff;
-  --color-on-background: #0b1c30;
-
-  --color-outline: #777587;
-  --color-outline-variant: #c7c4d8;
-
-  /* ── Spacing ── */
-  --spacing-xs: 4px;
-  --spacing-sm: 8px;
-  --spacing-md: 16px;
-  --spacing-lg: 24px;
-  --spacing-xl: 48px;
-  --spacing-base: 4px;
-  --spacing-gutter: 24px;
-  --spacing-margin-mobile: 16px;
-  --spacing-container-max: 1440px;
-
-  /* ── Font Families ── */
-  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-headline-lg: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-headline-lg-mobile: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-headline-md: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-label-md: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-code: "Geist Mono", ui-monospace, monospace;
-  --font-body-lg: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-body-md: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-body-sm: "Inter", ui-sans-serif, system-ui, sans-serif;
-
-  /* ── Font Sizes ── */
-  --text-display: 48px;
+  --text-*: initial;
+  --text-caption: 0.75rem; /* 12 px, the floor */
+  --text-caption--line-height: 1.45;
+  --text-small: 0.875rem; /* 14 px */
+  --text-small--line-height: 1.5;
+  --text-body: 1rem; /* 16 px */
+  --text-body--line-height: 1.55;
+  --text-title: 1.25rem; /* 20 px */
+  --text-title--line-height: 1.35;
+  --text-heading: 1.75rem; /* 28 px */
+  --text-heading--line-height: 1.2;
+  --text-display: 2.5rem; /* 40 px */
   --text-display--line-height: 1.1;
-  --text-display--font-weight: 600;
-  --text-display--letter-spacing: -0.02em;
 
-  --text-headline-lg: 32px;
-  --text-headline-lg--line-height: 1.2;
-  --text-headline-lg--font-weight: 600;
-  --text-headline-lg--letter-spacing: -0.02em;
+  /* layout: the 4 px spacing grid is Tailwind's own (--spacing) */
+  --container-reading: 50rem; /* the conversation column, 800 px */
+  --container-prose: 68ch; /* answer text */
 
-  --text-headline-lg-mobile: 24px;
-  --text-headline-lg-mobile--line-height: 1.2;
-  --text-headline-lg-mobile--font-weight: 600;
+  --radius-*: initial;
+  --radius-sm: 4px; /* inputs, chips, tags */
+  --radius-md: 8px; /* panels, buttons */
+  --radius-full: 9999px; /* avatars and toggle tracks only */
 
-  --text-headline-md: 24px;
-  --text-headline-md--line-height: 1.3;
-  --text-headline-md--font-weight: 500;
+  --shadow-*: initial;
+  --shadow-dialog: 0 12px 40px rgb(28 42 57 / 0.18); /* dialogs and menus only */
 
-  --text-body-lg: 18px;
-  --text-body-lg--line-height: 1.6;
-  --text-body-lg--font-weight: 400;
+  --default-transition-duration: 150ms;
+  --animate-spin: spin 1s linear infinite;
+  --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-draw: draw 200ms ease-out both;
 
-  --text-body-md: 16px;
-  --text-body-md--line-height: 1.6;
-  --text-body-md--font-weight: 400;
-
-  --text-body-sm: 14px;
-  --text-body-sm--line-height: 1.5;
-  --text-body-sm--font-weight: 400;
-
-  --text-label-md: 14px;
-  --text-label-md--line-height: 1.2;
-  --text-label-md--font-weight: 500;
-  --text-label-md--letter-spacing: 0.02em;
-
-  --text-code: 13px;
-  --text-code--line-height: 1.6;
-  --text-code--font-weight: 400;
-
-  /* ── Border Radius ── */
-  --radius-sm: 0.25rem;
-  --radius-DEFAULT: 0.5rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-full: 9999px;
+  @keyframes draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
 }
 
-/* ── Dark mode overrides ── */
+/* ── Light theme, restated so a .light block inside a dark page (the design
+   specimen) shows the light tokens; on <html> it changes nothing. */
+.light {
+  --color-paper: #f6f7f4;
+  --color-sheet: #ffffff;
+  --color-well: #eceeea;
+  --color-ink: #1c2a39;
+  --color-on-ink: #ffffff;
+  --color-graphite: #56616d;
+  --color-line: #7b858f;
+  --color-rule: #d5dbd6;
+  --color-highlight: #f5c518;
+  --color-highlight-line: #8a6800;
+  --color-highlight-wash: #fcefb4;
+  --color-tick: #1f7a4d;
+  --color-tick-wash: #e2f1e8;
+  --color-query: #b3261e;
+  --color-query-wash: #fbe7e4;
+  --shadow-dialog: 0 12px 40px rgb(28 42 57 / 0.18);
+  color-scheme: light;
+}
+
+/* ── Dark theme: a reading room. Documents stay white paper; the frame darkens. */
 .dark {
-  --color-background: #070913;
-  --color-on-background: #f8fafc;
-  --color-surface: #070913;
-  --color-surface-dim: #0d1121;
-  --color-surface-bright: #161c33;
-  --color-surface-container-lowest: #0b0e1b;
-  --color-surface-container-low: #101529;
-  --color-surface-container: #161c36;
-  --color-surface-container-high: #1d2547;
-  --color-surface-container-highest: #263059;
-  --color-on-surface: #f8fafc;
-  --color-on-surface-variant: #cbd5e1;
-  --color-inverse-surface: #f8fafc;
-  --color-inverse-on-surface: #070913;
-  --color-outline: #64748b;
-  --color-outline-variant: #334155;
-  /* a light primary on dark surfaces, so text on a primary fill is dark ink */
-  --color-primary: #818cf8;
-  --color-primary-container: #4f46e5;
-  --color-on-primary: #0b0e1b;
-  --color-on-primary-container: #e0e7ff;
-  --color-primary-fixed-dim: #c3c0ff;
-  --color-secondary: #94a3b8;
-  --color-secondary-container: #1e293b;
-  --color-on-secondary-container: #e2e8f0;
+  --color-paper: #12171d;
+  --color-sheet: #1a2129;
+  --color-well: #232c36;
+  --color-ink: #e8ecef;
+  --color-on-ink: #12171d;
+  --color-graphite: #a3adb8;
+  --color-line: #6e7a86;
+  --color-rule: #2e3944;
+  --color-highlight: #ffd54a;
+  --color-highlight-line: #ffd54a;
+  --color-highlight-wash: #3d3410;
+  --color-tick: #5cc795;
+  --color-tick-wash: #173026;
+  --color-query: #f2857c;
+  --color-query-wash: #3b2120;
+  --shadow-dialog: 0 12px 40px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
 }
 
-
-/* ── Glass card (from Stitch landing page) ── */
-.glass-card {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(0, 0, 0, 0.05);
+/* A document page stays white paper in both themes, so the evidence drawn on
+   it keeps its light-theme colours (the dark highlighter would vanish on white). */
+.document-page {
+  --color-highlight: #f5c518;
+  --color-highlight-line: #8a6800;
+  --color-ink: #1c2a39;
+  --color-graphite: #56616d;
 }
 
-.dark .glass-card {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* ── Glass Nav (from Stitch dashboard) ── */
-.glass-nav {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-
-/* ── Feature interactive cards (from Stitch landing page) ── */
-.feature-interactive {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.3s ease;
-}
-.feature-interactive:hover {
-  transform: scale(1.01);
-  box-shadow: 0 10px 30px rgba(53, 37, 205, 0.05);
-}
-
-/* ── Hero floating animation ── */
-.hero-float {
-  animation: float 6s ease-in-out infinite;
-}
-@keyframes float {
-  0% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-15px);
-  }
-  100% {
-    transform: translateY(0px);
-  }
-}
-
-/* ── Parallax target ── */
-.parallax-target {
-  transition: transform 0.1s ease-out;
-}
-
-/* ── Fade-in animation (from Stitch dashboard) ── */
-.fade-in {
-  animation: fadeIn 0.4s ease-out;
-}
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ── Bento grid (from Stitch about page) ── */
-.bento-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 24px;
-}
-@media (max-width: 768px) {
-  .bento-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ── Custom scrollbar ── */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #e5e7eb;
-  border-radius: 10px;
-}
-
-/* ── Material Symbols baseline ── */
-.material-symbols-outlined {
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-  vertical-align: middle;
-}
-
-/* ── Form input ring (from Stitch contact page) ── */
-.form-input-ring:focus {
-  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.2);
-}
-
-/* ── Body defaults ── */
-body {
-  position: relative;
-  z-index: 0;
-}
-
-/* ── Selection styling ── */
-::selection {
-  background: rgba(53, 37, 205, 0.3);
-}
-
-/* ── Focus: a visible ring on every control reached by keyboard ──
-   In the base layer, so a component that draws its own ring can still
-   replace it with utilities. */
 @layer base {
+  html {
+    background: var(--color-paper);
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* figures line up in every table */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: var(--color-highlight-wash);
+    color: var(--color-ink);
+  }
+  /* a visible ring on every control reached by keyboard; a component that
+     draws its own ring can still replace it with utilities */
   :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 }

@@ -78,3 +78,7 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # Every class name must use the design tokens in src/app/globals.css.
+      - name: Design tokens only
+        run: npm run lint:tokens

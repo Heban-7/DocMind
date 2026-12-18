@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import type { DocumentInfo } from "@/lib/types";
 
 import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
+import Icon from "@/components/ui/Icon";
 
 const NO_DOCUMENT_REPLY =
   "You have not uploaded a document yet, so there is nothing to search. Upload a PDF with the paperclip button " +
@@ -61,10 +62,10 @@ export default function DashboardPage() {
   // Show loading while checking auth
   if (authLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-[#03050f]">
-        <div role="status" className="flex items-center gap-3 text-slate-600 dark:text-slate-400">
-          <span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>
-          <span className="text-sm font-medium">Checking your sign-in…</span>
+      <div className="min-h-screen w-full flex items-center justify-center bg-paper">
+        <div role="status" className="flex items-center gap-3 text-graphite">
+          <Icon name="progress_activity" className="animate-spin" />
+          <span className="text-small font-medium">Checking your sign-in…</span>
         </div>
       </div>
     );
@@ -133,7 +134,7 @@ export default function DashboardPage() {
       />
 
       {/* Main Content Canvas: min-w-0 lets it shrink to the screen instead of growing with its header */}
-      <main className="flex-1 min-w-0 md:ml-[280px] h-screen flex flex-col bg-slate-50 dark:bg-[#03050f] text-slate-900 dark:text-white relative transition-colors">
+      <main className="flex-1 min-w-0 md:ml-70 h-screen flex flex-col bg-paper text-ink relative transition-colors">
         <h1 className="sr-only">Chat</h1>
 
         <DashboardHeader
@@ -158,25 +159,25 @@ export default function DashboardPage() {
 
         {/* Error Alert Banner */}
         {activeError && (
-          <div role="alert" className="bg-red-500/10 border-b border-red-500/30 text-red-800 dark:text-red-200 px-md sm:px-lg py-sm flex items-center justify-between gap-sm z-20 text-body-sm">
-            <div className="flex items-center gap-sm min-w-0">
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px] shrink-0">error</span>
+          <div role="alert" className="bg-query-wash border-b border-query/40 text-query px-4 sm:px-6 py-2 flex items-center justify-between gap-2 z-20 text-small">
+            <div className="flex items-center gap-2 min-w-0">
+              <Icon name="error" size={18} className="shrink-0" />
               <span>{activeError}</span>
             </div>
             <button
               type="button"
               onClick={() => setDismissedError(latestError)}
-              className="hover:bg-red-500/20 p-1.5 rounded transition-colors shrink-0"
+              className="hover:bg-query-wash p-1.5 rounded-sm transition-colors shrink-0"
               aria-label="Dismiss the error"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+              <Icon name="close" size={18} />
             </button>
           </div>
         )}
 
         {/* Chat Workspace Area */}
         <section ref={scrollRef} aria-label="Conversation" className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center">
-          <div className="w-full max-w-[800px] px-md sm:px-lg py-lg sm:py-xl flex-1 flex flex-col">
+          <div className="w-full max-w-reading px-4 sm:px-6 py-6 sm:py-12 flex-1 flex flex-col">
             {/* Welcome State (no messages, no upload in progress, no document bound to this thread) */}
             {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
               <WelcomeState documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
@@ -195,7 +196,7 @@ export default function DashboardPage() {
             )}
 
             {/* Chat Messages */}
-            <div className="space-y-xl pb-md">
+            <div className="space-y-12 pb-4">
               {messages.map((msg) => (
                 <ChatMessage key={msg.id} message={msg} />
               ))}

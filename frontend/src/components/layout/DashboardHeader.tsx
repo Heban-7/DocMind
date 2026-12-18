@@ -3,6 +3,7 @@
 import Link from "next/link";
 import HealthIndicator from "@/components/dashboard/HealthIndicator";
 import AccountMenu from "@/components/layout/AccountMenu";
+import Icon from "@/components/ui/Icon";
 
 interface DashboardHeaderProps {
   federatedSearch: boolean;
@@ -13,7 +14,7 @@ interface DashboardHeaderProps {
   onOpenMenu: () => void;
 }
 
-const siteLink = "font-label-md text-xs text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors";
+const siteLink = "text-caption text-ink hover:text-ink transition-colors";
 
 function ModeToggle({ on, onClick, icon, label, help }: { on: boolean; onClick: () => void; icon: string; label: string; help: string }) {
   return (
@@ -22,15 +23,15 @@ function ModeToggle({ on, onClick, icon, label, help }: { on: boolean; onClick: 
       onClick={onClick}
       aria-pressed={on}
       title={help}
-      className={`flex items-center gap-xs h-9 px-3 rounded-full text-label-md font-label-md font-bold transition-all border ${
+      className={`flex items-center gap-1 h-9 px-3 rounded-full text-small  font-bold transition-all border ${
         on
-          ? "bg-primary text-on-primary border-primary shadow-sm"
-          : "bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-primary"
+          ? "bg-ink text-on-ink border-ink"
+          : "bg-well text-ink border-line hover:border-ink"
       }`}
     >
-      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{icon}</span>
+      <Icon name={icon} size={16} />
       {/* the word stays in the accessibility tree on small screens, where only the icon shows */}
-      <span className="text-[12px] sr-only sm:not-sr-only">{label}</span>
+      <span className="text-small sr-only sm:not-sr-only">{label}</span>
     </button>
   );
 }
@@ -43,20 +44,20 @@ export default function DashboardHeader({
   onOpenMenu,
 }: DashboardHeaderProps) {
   return (
-    <header className="h-16 shrink-0 flex items-center justify-between gap-sm px-md sm:px-lg glass-nav bg-white/90 dark:bg-[#0c1021]/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 z-30 sticky top-0 text-slate-900 dark:text-white transition-colors">
-      <div className="flex items-center gap-md min-w-0">
+    <header className="h-16 shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 bg-sheet border-b border-rule z-30 sticky top-0 text-ink transition-colors">
+      <div className="flex items-center gap-4 min-w-0">
         <button
           type="button"
           onClick={onOpenMenu}
           aria-label="Open the menu: chats, documents and upload"
-          className="md:hidden w-10 h-10 -ml-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+          className="md:hidden w-10 h-10 -ml-2 rounded-full hover:bg-ink/5 flex items-center justify-center"
         >
-          <span aria-hidden="true" className="material-symbols-outlined">menu</span>
+          <Icon name="menu" />
         </button>
 
-        <nav aria-label="Site" className="hidden lg:flex items-center gap-md">
-          <Link href="/" className={`flex items-center gap-xs ${siteLink}`}>
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">home</span>
+        <nav aria-label="Site" className="hidden lg:flex items-center gap-4">
+          <Link href="/" className={`flex items-center gap-1 ${siteLink}`}>
+            <Icon name="home" size={18} />
             <span>Home</span>
           </Link>
           <Link href="/about" className={siteLink}>
@@ -70,7 +71,7 @@ export default function DashboardHeader({
         <HealthIndicator />
       </div>
 
-      <div className="flex items-center gap-sm sm:gap-md shrink-0">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         <ModeToggle
           on={federatedSearch}
           onClick={onToggleFederated}

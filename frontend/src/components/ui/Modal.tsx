@@ -75,7 +75,7 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
   // otherwise become the frame of this fixed overlay and clip it
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm fade-in ${
+      className={`fixed inset-0 z-50 flex bg-black/60   ${
         drawer ? "items-stretch justify-start" : "items-center justify-center p-4"
       }`}
       onMouseDown={(e) => {
@@ -88,11 +88,11 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-white dark:bg-[#0c1021] border-slate-200 dark:border-slate-800 shadow-2xl outline-none ${
-          drawer ? "h-full w-[300px] max-w-[85vw] border-r overflow-y-auto" : "border rounded-2xl"
+        className={`bg-sheet  border-rule  shadow-dialog outline-none ${
+          drawer ? "h-full w-75 max-w-[85vw] border-r overflow-y-auto" : "border rounded-md"
         } ${className}`}
       >
-        <h2 id={titleId} className={hideTitle ? "sr-only" : "text-lg font-bold text-slate-900 dark:text-white"}>
+        <h2 id={titleId} className={hideTitle ? "sr-only" : "text-title font-bold text-ink"}>
           {title}
         </h2>
         {children}

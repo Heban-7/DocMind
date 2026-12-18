@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import ModelPicker from "./ModelPicker";
+import Icon from "@/components/ui/Icon";
 
 interface ChatInputProps {
   onSend: (text: string, model: string) => void;
@@ -34,9 +35,9 @@ export default function ChatInput({ onSend, isLoading, onAttachFile, selectedMod
 
   return (
     // in the page's column (not floating over it), so it never covers the last answer
-    <footer className="shrink-0 w-full px-md sm:px-lg pb-sm sm:pb-md pt-xs flex justify-center z-30">
-      <div className="w-full max-w-[800px] relative">
-        <div className="relative bg-surface-container-lowest dark:bg-[#0c1021] shadow-lg border border-slate-300 dark:border-slate-700 rounded-[1.5rem] sm:rounded-[2rem] p-sm pr-2 flex flex-wrap sm:flex-nowrap items-end gap-x-sm gap-y-xs focus-within:ring-2 focus-within:ring-primary transition-all">
+    <footer className="shrink-0 w-full px-4 sm:px-6 pb-2 sm:pb-4 pt-1 flex justify-center z-30">
+      <div className="w-full max-w-reading relative">
+        <div className="relative bg-sheet border border-line rounded-md sm:rounded-md p-2 pr-2 flex flex-wrap sm:flex-nowrap items-end gap-x-2 gap-y-1 focus-within:ring-2 focus-within:ring-ink transition-all">
           <input
             ref={fileInputRef}
             type="file"
@@ -53,11 +54,11 @@ export default function ChatInput({ onSend, isLoading, onAttachFile, selectedMod
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-2 text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-white transition-colors rounded-full hover:bg-slate-200/50 dark:hover:bg-white/10"
+            className="p-2 text-graphite hover:text-ink transition-colors rounded-full hover:bg-well"
             aria-label="Upload a PDF"
             title="Upload a PDF"
           >
-            <span className="material-symbols-outlined" aria-hidden="true">attach_file</span>
+            <Icon name="attach_file" />
           </button>
 
           <ModelPicker value={current} onChange={choose} />
@@ -65,7 +66,7 @@ export default function ChatInput({ onSend, isLoading, onAttachFile, selectedMod
           <textarea
             ref={textareaRef}
             aria-label="Your question"
-            className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 bg-transparent border-none focus:ring-0 focus:outline-none py-3 px-2 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 resize-none max-h-48 scrollbar-hide font-body-md"
+            className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 bg-transparent border-none focus:ring-0 focus:outline-none py-3 px-2 text-ink placeholder:text-graphite resize-none max-h-48"
             placeholder="Ask a question or check a figure…"
             rows={1}
             style={{ height: "48px", overflowY: "hidden" }}
@@ -91,14 +92,12 @@ export default function ChatInput({ onSend, isLoading, onAttachFile, selectedMod
             onClick={handleSubmit}
             disabled={isLoading || !text.trim()}
             aria-label={isLoading ? "Answering" : "Send"}
-            className="ml-auto sm:ml-0 bg-primary text-on-primary w-10 h-10 rounded-full flex items-center justify-center transition-all hover:opacity-90 shadow-md disabled:opacity-40 shrink-0"
+            className="ml-auto sm:ml-0 bg-ink text-on-ink w-10 h-10 rounded-full flex items-center justify-center transition-all hover:opacity-90 disabled:opacity-40 shrink-0"
           >
-            <span className={`material-symbols-outlined text-[20px] ${isLoading ? "animate-spin" : "font-bold"}`} aria-hidden="true">
-              {isLoading ? "progress_activity" : "arrow_upward"}
-            </span>
+            <Icon name={isLoading ? "progress_activity" : "arrow_upward"} className={`${isLoading ? "animate-spin" : "font-bold"}`} />
           </button>
         </div>
-        <p className="text-center text-xs text-slate-600 dark:text-slate-400 mt-xs">
+        <p className="text-center text-caption text-graphite mt-1">
           Every number in an answer is checked against its evidence, but a page can be misread: open the citations to see the source.
         </p>
       </div>

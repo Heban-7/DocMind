@@ -2,12 +2,15 @@
 
 // Client only: load with next/dynamic and { ssr: false } (PDF.js needs the browser).
 import { useEffect, useMemo, useRef, useState } from "react";
+
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 
 import { documentPdfSource } from "@/lib/api";
 import type { PageBox } from "@/lib/types";
+import { EvidenceBox } from "@/components/ui/Evidence";
+import Icon from "@/components/ui/Icon";
 
 // The worker must be set in the module that renders <Document> (react-pdf README).
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -47,26 +50,27 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
 
   const shown = boxesPage == null || boxesPage === page ? boxes : [];
   const scale = size ? width / size.w : 1;
-  const firstBox = useRef<HTMLDivElement>(null);
 
   // bring the first box into view once the page is drawn
   useEffect(() => {
-    if (size && shown.length) firstBox.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (size && shown.length) {
+      holder.current?.querySelector("[data-evidence-box]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
   }, [size, shown.length, page]);
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-center gap-2 py-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      <div className="flex items-center justify-center gap-2 py-2 border-b border-rule shrink-0">
         <button
           type="button"
           aria-label="Previous page"
           disabled={page <= 1}
           onClick={() => onPageChange(Math.max(1, page - 1))}
-          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+          className="p-1 rounded-sm hover:bg-well disabled:opacity-30"
         >
-          <span className="material-symbols-outlined text-sm" aria-hidden="true">chevron_left</span>
+          <Icon name="chevron_left" size={16} />
         </button>
-        <label className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1">
+        <label className="text-caption text-graphite flex items-center gap-1">
           Page
           <input
             type="number"
@@ -77,7 +81,7 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
               const n = parseInt(e.target.value, 10);
               if (n >= 1 && (!pages || n <= pages)) onPageChange(n);
             }}
-            className="w-14 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-transparent text-center"
+            className="w-14 px-1 py-0.5 rounded-sm border border-line bg-transparent text-center"
             aria-label="Page number"
           />
           {pages ? `of ${pages}` : ""}
@@ -87,15 +91,15 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
           aria-label="Next page"
           disabled={pages > 0 && page >= pages}
           onClick={() => onPageChange(pages ? Math.min(pages, page + 1) : page + 1)}
-          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+          className="p-1 rounded-sm hover:bg-well disabled:opacity-30"
         >
-          <span className="material-symbols-outlined text-sm" aria-hidden="true">chevron_right</span>
+          <Icon name="chevron_right" size={16} />
         </button>
       </div>
 
-      <div ref={holder} className="flex-1 overflow-auto bg-slate-200/60 dark:bg-slate-900/60 p-3">
+      <div ref={holder} className="flex-1 overflow-auto bg-well p-3">
         {error ? (
-          <p role="alert" className="text-sm text-red-600 p-4 text-center">{error}</p>
+          <p role="alert" className="text-small text-query p-4 text-center">{error}</p>
         ) : (
           <Document
             file={file}
@@ -105,33 +109,29 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
               onPageCount?.(pdf.numPages);
             }}
             onLoadError={(e) => setError(`The PDF could not be opened: ${e.message}`)}
-            loading={<p className="text-sm text-slate-500 p-4 text-center">Loading the PDF…</p>}
+            loading={<p className="text-small text-graphite p-4 text-center">Loading the PDF…</p>}
           >
-            <div className="relative mx-auto shadow-md" style={{ width }}>
+            {/* the page is paper in both themes; .document-page keeps its evidence colours light */}
+            <div className="relative mx-auto document-page bg-white" style={{ width }}>
               <Page
                 pageNumber={page}
                 width={width}
                 onLoadSuccess={(p) => setSize({ w: p.originalWidth, h: p.originalHeight })}
-                loading={<div style={{ width, height: width * 1.3 }} className="bg-white dark:bg-slate-800 animate-pulse" />}
+                loading={<div style={{ width, height: width * 1.3 }} className="bg-white animate-pulse" />}
               />
               {size &&
                 shown.map((b, i) => (
-                  <div
+                  <EvidenceBox
                     key={i}
-                    ref={i === 0 ? firstBox : undefined}
-                    className={`absolute pointer-events-none rounded-sm ${
-                      b.tone === "secondary"
-                        ? "border-2 border-amber-500/70 bg-amber-300/15"
-                        : "border-2 border-blue-600 bg-blue-500/20 ring-2 ring-blue-600/20"
-                    }`}
+                    tone={b.tone === "secondary" ? "secondary" : "primary"}
+                    label={b.label}
+                    draw
                     style={{
                       left: (b.x0 - 2) * scale,
                       top: (b.top - 2) * scale,
                       width: Math.max(6, (b.x1 - b.x0 + 4) * scale),
                       height: Math.max(6, (b.bottom - b.top + 4) * scale),
                     }}
-                    title={b.label}
-                    aria-hidden="true"
                   />
                 ))}
             </div>

@@ -1,27 +1,28 @@
 import Link from "next/link";
 import Image from "next/image";
+import Icon from "@/components/ui/Icon";
 
 const iconLink =
-  "text-slate-700 dark:text-slate-300 hover:text-primary transition-colors flex items-center justify-center w-10 h-10 rounded-full bg-black/5 dark:bg-white/5";
-const textLink = "font-label-md text-label-md text-slate-700 dark:text-slate-300 hover:text-primary transition-colors";
+  "text-ink hover:text-ink transition-colors flex items-center justify-center w-10 h-10 rounded-full bg-ink/5";
+const textLink = "text-small text-ink hover:text-ink transition-colors";
 
 export default function Footer() {
   return (
-    <footer className="w-full py-xl px-lg bg-white/90 dark:bg-[#03050f]/80 backdrop-blur-md border-t border-black/5 dark:border-white/10 transition-colors duration-300 relative z-10">
-      <div className="max-w-[1280px] mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-xl">
+    <footer className="w-full py-12 px-6 bg-sheet border-t border-rule transition-colors duration-300 relative z-10">
+      <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-12">
         <div className="flex flex-col items-start">
-          <div className="flex items-center gap-sm mb-sm">
-            <Image src="/logo.jpg" alt="" width={28} height={28} className="w-7 h-7 rounded-lg object-cover" />
-            <span className="font-headline-md text-headline-md font-bold text-primary dark:text-white">DocMind</span>
+          <div className="flex items-center gap-2 mb-2">
+            <Image src="/logo.jpg" alt="" width={28} height={28} className="w-7 h-7 rounded-md object-cover" />
+            <span className="text-title font-bold text-ink">DocMind</span>
           </div>
-          <p className="font-body-sm text-body-sm text-slate-600 dark:text-slate-400">
+          <p className="text-small text-graphite">
             © 2026 Linnet AI Solutions. All rights reserved.
           </p>
         </div>
 
-        <div className="flex items-center gap-md">
+        <div className="flex items-center gap-4">
           <a className={iconLink} href="mailto:liuljima1896@gmail.com" aria-label="Email" title="Email">
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">mail</span>
+            <Icon name="mail" />
           </a>
           <a
             className={iconLink}
@@ -49,7 +50,7 @@ export default function Footer() {
           </a>
         </div>
 
-        <nav aria-label="Footer" className="flex flex-wrap gap-lg">
+        <nav aria-label="Footer" className="flex flex-wrap gap-6">
           <Link className={textLink} href="/benchmarks">
             Benchmarks
           </Link>
