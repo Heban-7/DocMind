@@ -151,6 +151,11 @@
     line-height: var(--text-body--line-height);
     -webkit-font-smoothing: antialiased;
   }
+  /* quiet scrollbars in the token colours */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-rule) transparent;
+  }
   /* figures line up in every table */
   table {
     font-variant-numeric: tabular-nums;

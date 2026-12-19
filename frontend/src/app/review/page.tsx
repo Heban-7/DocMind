@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import AppShell, { Card, ErrorNote } from "@/components/layout/AppShell";
 import { formatValue, ReviewActions } from "@/components/fields/FieldRow";
+import EmptyState from "@/components/ui/EmptyState";
+import Panel from "@/components/ui/Panel";
 import { downloadExport, fetchReviewQueue, fetchSchemas } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
 import type { ExtractedField, ReviewItem, SchemaInfo } from "@/lib/types";
@@ -50,13 +52,20 @@ export default function ReviewPage() {
       }
     >
       <ErrorNote message={error} />
-      <p className="text-small text-graphite mb-4">
-        {items == null
-          ? "Loading…"
-          : left
-            ? `${left} value${left === 1 ? "" : "s"} to check. Open one to see where it was read on the page; the exports mark these cells yellow until they are checked.`
-            : "Nothing to check. Every value the extractor read is accepted, confirmed or corrected."}
-      </p>
+      {items != null && !left ? (
+        <Panel>
+          <EmptyState icon="fact_check" title="Nothing to review">
+            Values that need a person appear here after a document&apos;s fields are read. Open a document from the
+            Documents list in the chat and choose Read the fields.
+          </EmptyState>
+        </Panel>
+      ) : (
+        <p className="text-small text-graphite mb-4">
+          {items == null
+            ? "Loading…"
+            : `${left} value${left === 1 ? "" : "s"} to check. Open one to see where it was read on the page; the exports mark these cells yellow until they are checked.`}
+        </p>
+      )}
       <div className="space-y-4">
         {byDoc.map((fields) => {
           const d = fields[0];

@@ -64,7 +64,7 @@ export default function PDFViewerModal({
   };
 
   return (
-    <Modal open={isOpen} onClose={close} title={`${fileName}, page ${pageNumber}`} hideTitle className="w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
+    <Modal open={isOpen} onClose={close} title={`${fileName}, page ${pageNumber}`} hideTitle className="w-full max-w-6xl h-[92vh] sm:h-[88vh] flex flex-col overflow-hidden">
       <div className="px-4 py-3 border-b border-rule flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-bold text-small text-ink truncate" title={fileName}>{fileName}</p>
@@ -104,7 +104,8 @@ export default function PDFViewerModal({
             <p className="p-6 text-center text-small text-graphite">The PDF of this document is not available.</p>
           )}
         </div>
-        <aside className="w-full md:w-80 p-4 border-t md:border-t-0 md:border-l border-rule overflow-y-auto space-y-4">
+        {/* on a phone the page keeps most of the height; the evidence scrolls in a strip below it */}
+        <aside className="w-full max-h-[38%] md:max-h-none shrink-0 md:w-80 p-4 border-t md:border-t-0 md:border-l border-rule overflow-y-auto space-y-4">
           <div>
             <h3 className="text-caption font-bold text-graphite mb-1">On the page</h3>
             <p className="text-small text-ink flex items-start gap-2">
