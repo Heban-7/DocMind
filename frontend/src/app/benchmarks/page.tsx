@@ -73,7 +73,7 @@ export default function BenchmarksPage() {
               too.
             </p>
           </div>
-          <div className="overflow-x-auto rounded-md border border-rule">
+          <div tabIndex={0} role="region" aria-labelledby="qa" className="overflow-x-auto rounded-md border border-rule">
             <table className="w-full text-small">
               <thead className="bg-paper">
                 <tr>
@@ -153,7 +153,7 @@ export default function BenchmarksPage() {
             <h2 id="models" className="text-title font-bold mb-3">
               Answer models
             </h2>
-            <div className="overflow-x-auto rounded-md border border-rule">
+            <div tabIndex={0} role="region" aria-labelledby="models" className="overflow-x-auto rounded-md border border-rule">
               <table className="w-full text-small">
                 <thead className="bg-paper">
                   <tr>
@@ -195,7 +195,7 @@ export default function BenchmarksPage() {
             <h2 id="speed" className="text-title font-bold mb-3">
               Reading speed on 2 CPU cores (M4)
             </h2>
-            <div className="overflow-x-auto rounded-md border border-rule">
+            <div tabIndex={0} role="region" aria-labelledby="speed" className="overflow-x-auto rounded-md border border-rule">
               <table className="w-full text-small">
                 <thead className="bg-paper">
                   <tr>

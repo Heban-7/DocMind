@@ -39,19 +39,23 @@ export default function ProvenanceBadge({ citation, index }: ProvenanceBadgeProp
       type="button"
       onClick={() => open(citation, index)}
       className="group flex w-full min-w-0 items-center gap-2 rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-left hover:border-ink"
-      aria-label={`Evidence ${index}: ${fileName}, page ${page}${boxes.length ? `, the cited ${kind} marked` : ""}${checked ? ", figures checked" : ""}`}
+      title={`${fileName}, page ${page}`}
     >
-      <span
-        aria-hidden="true"
-        className="shrink-0 rounded-sm border border-highlight-line/60 bg-highlight-wash px-1.5 text-caption font-bold text-ink"
-      >
-        {index}
-      </span>
+      {/* the name read out is the words shown, with a few hidden words between them */}
+      <span className="sr-only">Evidence </span>
+      <span className="shrink-0 rounded-sm border border-highlight-line/60 bg-highlight-wash px-1.5 text-caption font-bold text-ink">{index}</span>
+      <span className="sr-only">: </span>
       <span className="min-w-0 flex-1 truncate text-caption text-graphite group-hover:text-ink">
         {shortName(fileName)}, page {page}
         {printed}
       </span>
-      {checked && <Icon name="check" size={14} className="text-tick" />}
+      {checked && (
+        <>
+          <Icon name="check" size={14} className="text-tick" />
+          <span className="sr-only">, figures checked</span>
+        </>
+      )}
+      <span className="sr-only">, the cited </span>
       <span className="shrink-0 rounded-sm bg-well px-1.5 text-caption text-ink">{kind}</span>
     </button>
   );

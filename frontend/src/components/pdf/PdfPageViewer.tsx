@@ -109,7 +109,7 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
         </button>
       </div>
 
-      <div ref={holder} className="flex-1 overflow-auto bg-well p-3">
+      <div ref={holder} tabIndex={0} role="region" aria-label={`Page ${page}`} className="flex-1 overflow-auto bg-well p-3">
         {error ? (
           <p role="alert" className="text-small text-query p-4 text-center">
             {error}

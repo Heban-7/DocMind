@@ -82,3 +82,47 @@ jobs:
       # Every class name must use the design tokens in src/app/globals.css.
       - name: Design tokens only
         run: npm run lint:tokens
+
+  public-pages:
+    name: Public pages (accessibility, screenshots, weight)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      # Landing, sign-in, about, contact, benchmarks and the demo at 390, 768
+      # and 1440 px in both themes: axe (WCAG 2.2 A and AA), no sideways
+      # scroll, and at most 1 MB per page with no image over 300 KB. The
+      # screenshots are for a person to look at; nothing compares pixels.
+      - name: Check the public pages
+        run: npm run test:e2e
+
+      - name: Upload the screenshots and the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-pages
+          path: |
+            frontend/e2e-screenshots/
+            frontend/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore

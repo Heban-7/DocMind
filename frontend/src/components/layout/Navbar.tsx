@@ -45,15 +45,15 @@ export default function Navbar() {
           <span className="text-title font-bold text-ink tracking-tight">DocMind</span>
         </Link>
 
-        <nav aria-label="Main" className="hidden md:flex gap-6">
+        <nav aria-label="Main" className="hidden lg:flex gap-6">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
 
               aria-current={pathname === link.href ? "page" : undefined}
-              className={` text-small transition-colors ${
-                pathname === link.href ? "text-ink font-bold border-b-2 border-ink pb-1" : "text-ink hover:text-ink font-medium"
+              className={`inline-flex min-h-10 items-center text-small text-ink transition-colors ${
+                pathname === link.href ? "font-bold underline decoration-2 underline-offset-8" : "font-medium hover:underline underline-offset-8"
               }`}
             >
               {link.label}
@@ -78,7 +78,10 @@ export default function Navbar() {
         {isAuthenticated && user ? (
           <AccountMenu />
         ) : (
-          <Link href="/login" className="hidden sm:inline text-small text-ink hover:text-ink font-medium transition-colors">
+          <Link
+            href="/login"
+            className="hidden sm:inline-flex min-h-10 items-center text-small text-ink hover:underline underline-offset-4 font-medium transition-colors"
+          >
             Sign in
           </Link>
         )}
@@ -96,7 +99,7 @@ export default function Navbar() {
           onClick={() => setMenuOpen(true)}
           aria-label="Open the menu"
           aria-expanded={menuOpen}
-          className="md:hidden w-10 h-10 rounded-full hover:bg-ink/5 flex items-center justify-center text-ink"
+          className="lg:hidden w-10 h-10 rounded-full hover:bg-ink/5 flex items-center justify-center text-ink"
         >
           <Icon name="menu" size={22} />
         </button>
