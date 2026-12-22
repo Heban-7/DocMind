@@ -1,25 +1,38 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
-import { useAuth } from "@/context/AuthContext";
+import { LibraryProvider } from "@/components/layout/Library";
+import OfflineBanner from "@/components/layout/OfflineBanner";
+import Rail, { type RailHandlers } from "@/components/layout/Rail";
 import Icon from "@/components/ui/Icon";
+import IconButton from "@/components/ui/IconButton";
+import Modal from "@/components/ui/Modal";
+import Panel from "@/components/ui/Panel";
+import { useAuth } from "@/context/AuthContext";
 
-export const APP_LINKS = [
-  { href: "/dashboard", label: "Chat", icon: "chat" },
-  { href: "/review", label: "Review", icon: "fact_check" },
-  { href: "/usage", label: "Usage", icon: "payments" },
-  { href: "/benchmarks", label: "Benchmarks", icon: "monitoring" },
-];
+interface AppShellProps {
+  /** the page's h1 */
+  title: string;
+  /** keep the h1 for screen readers but do not show it (the chat names itself in its content) */
+  hideTitle?: boolean;
+  /** controls above the page content, at the right */
+  actions?: React.ReactNode;
+  /** the page manages its own scrolling and padding (the chat) */
+  fullBleed?: boolean;
+  /** what the chat wires into the rail */
+  rail?: RailHandlers;
+  children: React.ReactNode;
+}
 
-/** The frame of the signed-in pages other than the chat: a top bar and the page. */
-export default function AppShell({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
-  const pathname = usePathname();
+/**
+ * The frame of every signed-in page: the rail (pages, library, upload,
+ * account) at the left, or in a drawer on phones, and the page beside it.
+ */
+export default function AppShell(props: AppShellProps) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, logout } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace("/login");
@@ -27,75 +40,72 @@ export default function AppShell({ title, actions, children }: { title: string; 
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-paper text-graphite" role="status">
-        <Icon name="progress_activity" className="animate-spin mr-2" />
+      <div className="flex min-h-screen items-center justify-center gap-2 bg-paper text-graphite" role="status">
+        <Icon name="progress_activity" className="animate-spin" />
         Checking your sign-in…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 bg-sheet border-b border-rule">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
-          <Link href="/dashboard" className="flex items-center gap-2 shrink-0" aria-label="DocMind, back to the chat">
-            <Image src="/logo.jpg" alt="" width={28} height={28} className="w-7 h-7 rounded-md object-cover" />
-            <span className="font-bold hidden sm:inline">DocMind</span>
-          </Link>
-          <nav aria-label="Main" className="flex items-center gap-1 overflow-x-auto">
-            {APP_LINKS.map((l) => {
-              const active = pathname === l.href || (l.href !== "/dashboard" && pathname.startsWith(l.href));
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-small whitespace-nowrap ${
-                    active ? "bg-ink/8 text-ink font-bold" : "text-ink hover:bg-well"
-                  }`}
-                >
-                  <Icon name={l.icon} size={18} />
-                  {/* icons only on phones; the word stays for screen readers */}
-                  <span className="sr-only sm:not-sr-only">{l.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <button
-            type="button"
-            onClick={logout}
-            aria-label="Sign out"
-            className="ml-auto text-small text-graphite hover:text-query flex items-center gap-1 shrink-0 p-1.5 rounded-md"
-          >
-            <Icon name="logout" size={18} />
-            <span className="hidden sm:inline">Sign out</span>
-          </button>
+    <LibraryProvider>
+      <Frame {...props} />
+    </LibraryProvider>
+  );
+}
+
+function Frame({ title, hideTitle, actions, fullBleed, rail, children }: AppShellProps) {
+  const [drawer, setDrawer] = useState(false);
+
+  return (
+    <div className="flex h-screen bg-paper text-ink">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-70 flex-col border-r border-rule bg-sheet py-4 md:flex">
+        <Rail handlers={rail} />
+      </aside>
+
+      <Modal open={drawer} onClose={() => setDrawer(false)} title="Menu" hideTitle variant="drawer" className="relative flex flex-col bg-sheet py-4">
+        <div className="absolute right-2 top-2">
+          <IconButton icon="close" label="Close the menu" onClick={() => setDrawer(false)} />
         </div>
-      </header>
-      <main className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h1 className="text-heading font-bold min-w-0 [overflow-wrap:anywhere]">{title}</h1>
-          {actions}
-        </div>
-        {children}
-      </main>
+        <Rail handlers={rail} onNavigate={() => setDrawer(false)} />
+      </Modal>
+
+      <div className="flex h-screen min-w-0 flex-1 flex-col md:ml-70">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule bg-sheet px-2 sm:px-4">
+          <div className="md:hidden">
+            <IconButton icon="menu" label="Open the menu: pages, library and account" onClick={() => setDrawer(true)} />
+          </div>
+          <h1 className={hideTitle ? "sr-only" : "min-w-0 flex-1 truncate text-title font-bold"}>{title}</h1>
+        </header>
+        <OfflineBanner />
+        {fullBleed ? (
+          <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
+        ) : (
+          <main className="relative min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-7xl px-4 py-6">
+              {actions && <div className="mb-4 flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+              {children}
+            </div>
+          </main>
+        )}
+      </div>
     </div>
   );
 }
 
+/** A titled sheet; kept as the name the pages already use. */
 export function Card({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`bg-sheet border border-rule rounded-md p-4 ${className}`}>
-      {title && <h2 className="text-small font-bold text-ink mb-3">{title}</h2>}
+    <Panel title={title} className={className}>
       {children}
-    </section>
+    </Panel>
   );
 }
 
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mb-4 px-3 py-2 rounded-md bg-query-wash border border-query/40 text-small text-query">
+    <p role="alert" className="mb-4 rounded-md border border-query/40 bg-query-wash px-3 py-2 text-small text-query">
       {message}
     </p>
   );

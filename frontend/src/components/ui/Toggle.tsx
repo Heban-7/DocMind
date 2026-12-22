@@ -9,13 +9,15 @@ interface ToggleProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** one line: the description is read by screen readers and shown as a tooltip */
+  compact?: boolean;
 }
 
 /** An on/off setting that takes effect at once (a switch, not a checkbox in a form). */
-export default function Toggle({ label, description, checked, onChange, disabled }: ToggleProps) {
+export default function Toggle({ label, description, checked, onChange, disabled, compact = false }: ToggleProps) {
   const id = useId();
   return (
-    <div className="flex items-start gap-3">
+    <div className={`flex gap-3 ${compact ? "items-center" : "items-start"}`} title={compact ? description : undefined}>
       <button
         type="button"
         role="switch"
@@ -24,9 +26,9 @@ export default function Toggle({ label, description, checked, onChange, disabled
         aria-describedby={description ? `${id}-help` : undefined}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full border transition-colors disabled:opacity-40 ${
-          checked ? "bg-ink border-ink" : "bg-well border-line"
-        }`}
+        className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+          compact ? "" : "mt-0.5"
+        } ${checked ? "bg-ink border-ink" : "bg-well border-line"}`}
       >
         <span
           aria-hidden="true"
@@ -36,11 +38,11 @@ export default function Toggle({ label, description, checked, onChange, disabled
         />
       </button>
       <span className="min-w-0">
-        <span id={`${id}-label`} className="block text-small font-bold text-ink">
+        <span id={`${id}-label`} className={`block text-small font-bold ${disabled ? "text-graphite" : "text-ink"}`}>
           {label}
         </span>
         {description && (
-          <span id={`${id}-help`} className="block text-caption text-graphite">
+          <span id={`${id}-help`} className={compact ? "sr-only" : "block text-caption text-graphite"}>
             {description}
           </span>
         )}

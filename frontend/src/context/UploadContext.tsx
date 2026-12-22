@@ -21,6 +21,9 @@ interface UploadContextType {
   setThreadDocument: (threadId: string, doc: UploadedDocument | DocumentInfo) => void;
   getThreadDocument: (threadId: string) => UploadedDocument | null;
   reset: () => void;
+  /** a file chosen on another page, uploaded once the chat opens */
+  pendingFile: File | null;
+  setPendingFile: (file: File | null) => void;
 }
 
 const UploadContext = createContext<UploadContextType | undefined>(undefined);
@@ -35,6 +38,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number>(0);
   const [progressLabel, setProgressLabel] = useState<string>("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   // the documents bound to chat threads, per account (saved in localStorage)
   const [maps, setMaps] = useState<Record<string, Record<string, UploadedDocument>>>({});
   const threadDocMap = useMemo<Record<string, UploadedDocument>>(() => {
@@ -157,6 +161,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         setThreadDocument,
         getThreadDocument,
         reset,
+        pendingFile,
+        setPendingFile,
       }}
     >
       {children}

@@ -4,8 +4,10 @@ import { useState, useEffect, useCallback } from "react";
 import { checkHealth } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
 
+/** Polls the engine; `checked` turns true after the first answer, so nothing claims "offline" before asking. */
 export function useHealth(pollIntervalMs = 30_000) {
   const [isOnline, setIsOnline] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,6 +20,8 @@ export function useHealth(pollIntervalMs = 30_000) {
     } catch (err) {
       setIsOnline(false);
       setError(err instanceof Error ? err.message : "Health check failed");
+    } finally {
+      setChecked(true);
     }
   }, []);
 
@@ -30,5 +34,5 @@ export function useHealth(pollIntervalMs = 30_000) {
     };
   }, [poll, pollIntervalMs]);
 
-  return { isOnline, version, error, refresh: poll };
+  return { isOnline, checked, version, error, refresh: poll };
 }

@@ -29,7 +29,6 @@ export default function Navbar() {
 
   const navLinks = [
     { href: "/", label: "Home" },
-    { href: "/dashboard", label: "Dashboard", onClick: handleDashboardClick },
     { href: "/benchmarks", label: "Benchmarks" },
     { href: "/about", label: "About" },
     { href: "/contact", label: "Contact" },
@@ -50,7 +49,7 @@ export default function Navbar() {
             <Link
               key={link.href}
               href={link.href}
-              onClick={link.onClick || undefined}
+              
               aria-current={pathname === link.href ? "page" : undefined}
               className={` text-small transition-colors ${
                 pathname === link.href
@@ -93,7 +92,7 @@ export default function Navbar() {
           onClick={handleDashboardClick}
           className="hidden sm:inline-flex bg-ink text-on-ink px-6 py-2 rounded-md text-small whitespace-nowrap hover:opacity-90 transition-opacity"
         >
-          Launch Dashboard
+          Open DocMind
         </Link>
 
         <button
@@ -124,7 +123,7 @@ export default function Navbar() {
             <Link
               key={link.href}
               href={link.href}
-              onClick={link.onClick || (() => setMenuOpen(false))}
+              onClick={() => setMenuOpen(false)}
               aria-current={pathname === link.href ? "page" : undefined}
               className={`px-4 py-2 rounded-md text-body ${
                 pathname === link.href
@@ -150,7 +149,7 @@ export default function Navbar() {
           onClick={handleDashboardClick}
           className="mt-2 px-4 py-2 rounded-md bg-ink text-on-ink text-center font-bold"
         >
-          Launch Dashboard
+          Open DocMind
         </Link>
       </Modal>
     </header>
