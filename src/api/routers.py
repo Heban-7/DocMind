@@ -35,6 +35,7 @@ from src.api.services import (
     process_upload,
     run_chat,
     run_chat_stream,
+    suggested_questions,
     usage_report,
 )
 from src.llm.errors import LLMError, ModelNotAvailableError, SpendingCapError
@@ -184,6 +185,15 @@ def page_ledger(doc_id: str, principal: Principal = Depends(get_principal)) -> d
     """How each page of the document was read: engine, confidence, time, cost and flags."""
     try:
         return document_ledger(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.get("/documents/{doc_id}/questions")
+def document_questions(doc_id: str, principal: Principal = Depends(get_principal)) -> dict:
+    """Three questions to start a chat with, built from the document's tables and headings."""
+    try:
+        return suggested_questions(doc_id, principal=principal)
     except AccessDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
 

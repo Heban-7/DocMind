@@ -76,8 +76,11 @@ export function EvidenceBox({ style, n, tone = "primary", label, draw = false }:
     >
       {/* the highlighter fill, drawn across once (reduced motion: shown at once) */}
       {tone === "primary" && <span className={`absolute inset-0 bg-highlight/30 ${draw ? "animate-draw" : ""}`} />}
+      {/* the number sits outside the box, to its right: figures in a table are
+          right-aligned, so the space after a cell is the emptiest, and after a
+          paragraph it is the page margin */}
       {n != null && (
-        <span className="absolute -top-2.5 -left-2.5 min-w-5 h-5 px-1 rounded-sm bg-highlight text-black text-caption font-bold leading-5 text-center">
+        <span className="absolute left-full top-1/2 ml-1 -translate-y-1/2 min-w-5 h-5 px-1 rounded-sm bg-highlight text-black text-caption font-bold leading-5 text-center shadow-dialog">
           {n}
         </span>
       )}

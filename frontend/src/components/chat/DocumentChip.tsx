@@ -8,8 +8,8 @@ import { displayFileName } from "@/lib/boxes";
 export default function DocumentChip({ docId, fileName, pages }: { docId: string; fileName: string; pages?: number }) {
   return (
     <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-rule bg-sheet px-3 py-2">
-      <Icon name="description" size={18} className="text-graphite" />
-      <span className="min-w-0 flex-1 truncate text-small font-bold text-ink" title={displayFileName(fileName)}>
+      <Icon name="description" size={18} className="hidden text-graphite sm:block" />
+      <span className="min-w-0 basis-full truncate text-small font-bold text-ink sm:flex-1 sm:basis-auto" title={displayFileName(fileName)}>
         {displayFileName(fileName)}
       </span>
       {pages ? <span className="text-caption text-graphite tabular-nums">{pages} pages</span> : null}

@@ -19,6 +19,8 @@ import {
   Database,
   DraftingCompass,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileSearch,
   FileText,
   FileUp,
@@ -111,6 +113,8 @@ const ICONS: Record<string, LucideIcon> = {
   travel_explore: Globe,
   upload_file: FileUp,
   verified: BadgeCheck,
+  visibility: Eye,
+  visibility_off: EyeOff,
   verified_user: ShieldCheck,
 };
 

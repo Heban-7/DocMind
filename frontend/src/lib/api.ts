@@ -449,3 +449,18 @@ export async function fetchUsage(): Promise<UsageReport> {
 export async function fetchLedger(docId: string): Promise<DocumentLedger> {
   return getJson<DocumentLedger>(`/documents/${encodeURIComponent(docId)}/ledger`, "Could not load the page ledger");
 }
+
+/** Three questions to start with, built from the document's tables and headings (no model call). */
+export async function fetchSuggestedQuestions(docId: string): Promise<string[]> {
+  const res = await getJson<{ questions: string[] }>(`/documents/${encodeURIComponent(docId)}/questions`, "Could not load suggested questions");
+  return res.questions || [];
+}
+
+/** The sample report the first-run screen offers: a public file of this site. */
+export const SAMPLE_REPORT_URL = "/demo/sample-annual-report.pdf";
+
+export async function sampleReportFile(): Promise<File> {
+  const res = await fetch(SAMPLE_REPORT_URL);
+  if (!res.ok) throw new Error("The sample report could not be loaded.");
+  return new File([await res.blob()], "sample-annual-report.pdf", { type: "application/pdf" });
+}

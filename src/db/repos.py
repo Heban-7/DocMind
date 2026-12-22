@@ -295,6 +295,21 @@ def page_ledger(tenant_id: str, document_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def table_rows_for_questions(tenant_id: str, document_id: str, limit: int = 400) -> list[dict[str, Any]]:
+    """Labels of the table rows read from a document, for suggested questions."""
+    did = as_uuid(document_id)
+    if did is None:
+        return []
+    with tenant_tx(tenant_id) as conn:
+        rows = conn.execute(
+            "SELECT row_label, metric, column_label, period_key, page_number FROM facts"
+            " WHERE document_id = %s AND source = 'table' AND confidence >= 0.6"
+            " ORDER BY page_number, row_index NULLS LAST LIMIT %s",
+            (did, limit),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 # --- Chat threads ----------------------------------------------------------------
 
 _THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")

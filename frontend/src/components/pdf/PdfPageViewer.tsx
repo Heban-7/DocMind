@@ -55,12 +55,20 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
   const shown = boxesPage == null || boxesPage === page ? boxes : [];
   const scale = size ? width / size.w : 1;
 
-  // bring the first box into view once the page is drawn
+  // bring the first box into view once the page is drawn: after each render in
+  // the first two seconds on a page, since the page is drawn again when the
+  // pane settles to its width. Only this pane scrolls, never the conversation.
+  const scrollUntil = useRef(0);
   useEffect(() => {
-    if (size && shown.length) {
-      holder.current?.querySelector("[data-evidence-box]")?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
-  }, [size, shown.length, page]);
+    scrollUntil.current = Date.now() + 2000;
+  }, [page, shown.length]);
+  const centreBox = () => {
+    const el = holder.current;
+    const box = el?.querySelector<HTMLElement>("[data-evidence-box]");
+    if (!el || !box || Date.now() > scrollUntil.current) return;
+    const top = box.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    el.scrollTo({ top: Math.max(0, top - el.clientHeight / 2 + box.offsetHeight / 2) });
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -103,7 +111,9 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
 
       <div ref={holder} className="flex-1 overflow-auto bg-well p-3">
         {error ? (
-          <p role="alert" className="text-small text-query p-4 text-center">{error}</p>
+          <p role="alert" className="text-small text-query p-4 text-center">
+            {error}
+          </p>
         ) : (
           <Document
             file={file}
@@ -121,6 +131,7 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
                 pageNumber={page}
                 width={width}
                 onLoadSuccess={(p) => setSize({ w: p.originalWidth, h: p.originalHeight })}
+                onRenderSuccess={centreBox}
                 loading={<div style={{ width, height: width * 1.3 }} className="bg-white animate-pulse" />}
               />
               {size &&

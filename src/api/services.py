@@ -228,6 +228,28 @@ def document_ledger(doc_id: str, *, principal: Principal) -> dict:
     }
 
 
+def suggested_questions(doc_id: str, *, principal: Principal) -> dict:
+    """Three questions to start with, from the document's table rows and headings."""
+    from src.document.model import BlockType, DocumentModel
+    from src.query.suggest import suggest_questions
+
+    doc = repos.require_document(principal.tenant_id, doc_id)
+    headings: list[str] = []
+    if doc.model_key:
+        try:
+            model = DocumentModel.model_validate_json(get_blob_store().local_path(doc.model_key).read_bytes())
+            headings = [
+                b.text
+                for page in model.pages
+                for b in page.blocks
+                if b.type in (BlockType.HEADING, BlockType.TITLE) and (b.level or 1) <= 2
+            ]
+        except FileNotFoundError:
+            headings = []
+    facts = repos.table_rows_for_questions(principal.tenant_id, doc.id)
+    return {"document_id": doc.id, "questions": suggest_questions(facts, headings)}
+
+
 def _pdf_resolver(tenant_id: str):
     blobs = get_blob_store()
 

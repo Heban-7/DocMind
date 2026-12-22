@@ -21,9 +21,16 @@ const STAGE_WORDS: Record<string, string> = {
   check: "Checking every figure against its page",
 };
 
-/** [[n]] marks become links the markdown renderer turns into evidence marks. */
+/**
+ * A run of [[n]] marks becomes one link the markdown renderer turns into evidence
+ * marks: its target lists the numbers, its text is the punctuation after the run
+ * ("+" for none), so the marks and that punctuation stay on one line.
+ */
 function withMarks(text: string): string {
-  return text.replace(/\[\[(\d{1,2})\]\]/g, (_m, n) => `[${n}](#evidence-${n})`);
+  return text.replace(/((?:\[\[\d{1,2}\]\])+)([.,;:!?]*)/g, (_m, run: string, punct: string) => {
+    const ns = [...run.matchAll(/\d{1,2}/g)].map((x) => x[0]).join(",");
+    return `[${punct || "+"}](#evidence-${ns})`;
+  });
 }
 
 /** Answers saved before the numbered marks say "[Page 16]": point those at the citation of that page. */
@@ -74,18 +81,29 @@ export default function ChatMessage({ message }: ChatMessageProps) {
               remarkPlugins={[remarkGfm]}
               components={{
                 a: ({ href, children }) => {
-                  const m = /^#evidence-(\d+)$/.exec(href || "");
+                  const m = /^#evidence-([\d,]+)$/.exec(href || "");
                   if (m) {
-                    const n = Number(m[1]);
-                    const c = cites[n - 1];
-                    if (!c) return null;
+                    const punct = typeof children === "string" && children !== "+" ? children : "";
+                    const ns = m[1].split(",").map(Number);
                     return (
-                      <EvidenceMark
-                        n={n}
-                        state={(c.checked_numbers || []).length ? "checked" : "unchecked"}
-                        where={`page ${c.page_number ?? 1}`}
-                        onOpen={() => open(c, n)}
-                      />
+                      // a word joiner glues the marks to the figure before them; nowrap keeps the punctuation after
+                      <span className="whitespace-nowrap">
+                        {"\u2060"}
+                        {ns.map((n) => {
+                          const c = cites[n - 1];
+                          if (!c) return null;
+                          return (
+                            <EvidenceMark
+                              key={n}
+                              n={n}
+                              state={(c.checked_numbers || []).length ? "checked" : "unchecked"}
+                              where={`page ${c.page_number ?? 1}`}
+                              onOpen={() => open(c, n)}
+                            />
+                          );
+                        })}
+                        {punct}
+                      </span>
                     );
                   }
                   return (

@@ -183,6 +183,15 @@ def test_other_tenant_gets_not_found_for_pdf_and_bad_ids_are_not_errors(client):
     assert client.get(f"/documents/{uuid4()}/pdf", headers=a["h"]).status_code == 404
 
 
+def test_suggested_questions_are_the_owners_only(client):
+    a, b = _account(client), _account(client)
+    doc = _upload(client, a, "Alpha revenue")["document_id"]
+    res = client.get(f"/documents/{doc}/questions", headers=a["h"])
+    assert res.status_code == 200 and len(res.json()["questions"]) == 3
+    assert client.get(f"/documents/{doc}/questions", headers=b["h"]).status_code == 404
+    assert client.get("/documents/not-a-uuid/questions", headers=a["h"]).status_code == 404
+
+
 def test_document_list_shows_only_own_documents(client):
     a, b = _account(client), _account(client)
     mine = _upload(client, a, "Alpha revenue")["document_id"]

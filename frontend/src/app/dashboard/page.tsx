@@ -8,6 +8,7 @@ import ChatMessage from "@/components/chat/ChatMessage";
 import DocumentChip from "@/components/chat/DocumentChip";
 import { EvidenceDock, EvidenceProvider, useEvidence } from "@/components/chat/EvidenceView";
 import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
+import StarterQuestions from "@/components/chat/StarterQuestions";
 import WelcomeState from "@/components/chat/WelcomeState";
 import AppShell from "@/components/layout/AppShell";
 import { LibraryProvider, useLibrary } from "@/components/layout/Library";
@@ -195,6 +196,10 @@ function Chat() {
               ) : activeDoc ? (
                 <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} />
               ) : null}
+
+              {activeDoc && !uploadingNow && messages.length === 0 && !isLoading && (
+                <StarterQuestions docId={activeDoc.document_id} onAsk={(q) => void handleSend(q)} />
+              )}
 
               <div className="space-y-10 pb-4">
                 {messages.map((msg) => (
