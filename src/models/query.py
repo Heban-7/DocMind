@@ -43,6 +43,10 @@ class QueryAnswer(BaseModel):
 
     question: str
     answer: str
+    answer_marked: str = Field(
+        default="",
+        description="the answer with [[n]] where it cites citation n of the provenance (empty when not built)",
+    )
     provenance: ProvenanceChain
     tool_trace: list[ToolTrace] = Field(default_factory=list)
     doc_id: str | None = Field(

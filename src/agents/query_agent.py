@@ -67,6 +67,33 @@ _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="docmind-tools")
 _TOKEN_SINK: contextvars.ContextVar[Callable[[str], None] | None] = contextvars.ContextVar("docmind_token_sink", default=None)
 _RUN: contextvars.ContextVar[dict | None] = contextvars.ContextVar("docmind_answer_run", default=None)
 
+
+def _stage(name: str) -> None:
+    """Tell the caller which step the answer is on: understand, retrieve, answer, check."""
+    callback = (_RUN.get() or {}).get("on_stage")
+    if callback is not None:
+        try:
+            callback(name)
+        except Exception:  # pragma: no cover - progress is a courtesy, never a failure
+            logger.debug("stage callback failed", exc_info=True)
+
+
+_MARKS = re.compile(r" ?(?:\[E\d{1,3}\])+")
+
+
+def marked_text(text: str, numbers: dict[int, int]) -> str:
+    """``figure [E2][E5]`` -> ``figure[[1]][[2]]``: evidence ids become the numbers of
+    the citations shown under the answer (each once per run), set against the figure
+    like a footnote mark; an id with no citation is dropped."""
+
+    def run(m: re.Match) -> str:
+        ids = [int(x) for x in CITE.findall(m.group(0))]
+        out = list(dict.fromkeys(numbers[i] for i in ids if i in numbers))
+        return "".join(f"[[{n}]]" for n in out)
+
+    return _MARKS.sub(run, text or "")
+
+
 # Kept for callers that imported it from here.
 _GREETING_RE = GREETING
 
@@ -362,6 +389,7 @@ class QueryAgent:
         deps = self.deps
 
         def understand_node(state: QueryState) -> QueryState:
+            _stage("understand")
             run = _RUN.get() or {}
             question = (state.get("question") or "").strip()
             history = _format_history(list(state.get("messages") or []), max_messages=deps.history_max_messages)
@@ -412,6 +440,7 @@ class QueryAgent:
             return "verify" if (state.get("plan") or {}).get("kind") == "chitchat" else "retrieve"
 
         def retrieve_node(state: QueryState) -> QueryState:
+            _stage("retrieve")
             run = _RUN.get() or {}
             plan = state.get("plan") or {}
             doc = state.get("active_doc_id")
@@ -443,6 +472,7 @@ class QueryAgent:
             return {}
 
         def answer_node(state: QueryState) -> QueryState:
+            _stage("answer")
             run = _RUN.get() or {}
             hits: list[EvidenceHit] = run.get("hits") or []
             mode = state.get("mode") or deps.mode
@@ -500,6 +530,7 @@ class QueryAgent:
             return {}
 
         def verify_node(state: QueryState) -> QueryState:
+            _stage("check")
             run = _RUN.get() or {}
             plan = state.get("plan") or {}
             mode = state.get("mode") or deps.mode
@@ -538,6 +569,7 @@ class QueryAgent:
                 status = "not_found"
                 check.answer = f"{NOT_FOUND}: none of the evidence states this."
             final_text = display_text(check.answer, _labels(hits))
+            marked = final_text
             provenance = ProvenanceChain()
             if status == "answered":
                 pinned = state.get("pdf_path") or deps.pdf_path
@@ -554,16 +586,33 @@ class QueryAgent:
                 from src.query.page_map import enrich_hit_printed_page
 
                 selected = [enrich_hit_printed_page(h, pdf_path=pdf_for(h.doc_id)) for h in selected]
+                where: list[int | None] = []
                 provenance = assemble_provenance(
-                    selected, pdf_path=pinned, max_citations=deps.max_citations, pdf_for=pdf_for
+                    selected, pdf_path=pinned, max_citations=deps.max_citations, pdf_for=pdf_for, index_out=where
                 )
+                # each evidence id becomes the number of its citation under the answer,
+                # and each citation keeps the figures the checker matched in it
+                cited_ids = [i for i in check.cited if 1 <= i <= len(hits)][: deps.max_citations]
+                numbers = {e: where[p] + 1 for p, e in enumerate(cited_ids) if p < len(where) and where[p] is not None}
+                for p, c in enumerate(where):
+                    if c is None:
+                        continue
+                    found = list((selected[p].extra or {}).get("claim_numbers") or [])
+                    if found:
+                        cit = provenance.citations[c]
+                        provenance.citations[c] = cit.model_copy(
+                            update={"checked_numbers": list(dict.fromkeys([*cit.checked_numbers, *found]))}
+                        )
+                marked = marked_text(check.answer, numbers)
                 if provenance.is_empty:
                     status = "not_found"
                     final_text = f"{NOT_FOUND}: the cited evidence could not be located in the document."
+                    marked = final_text
             traces: list[ToolTrace] = run.get("traces") or []
             qa = QueryAnswer(
                 question=question,
                 answer=final_text,
+                answer_marked=marked,
                 provenance=provenance,
                 tool_trace=traces,
                 doc_id=state.get("active_doc_id") or deps.doc_id,
@@ -597,6 +646,7 @@ class QueryAgent:
         thread_id: str | None = None,
         on_token: Callable[[str], None] | None = None,
         mode: str | None = None,
+        on_stage: Callable[[str], None] | None = None,
     ) -> QueryAnswer:
         """Answer one question; ``on_token`` receives the answer text as it is written.
 
@@ -627,7 +677,7 @@ class QueryAgent:
                 "pdf_path": str(self.deps.pdf_path) if self.deps.pdf_path else None,
                 "plan": {},
             }
-            run: dict = {"t0": time.perf_counter()}
+            run: dict = {"t0": time.perf_counter(), "on_stage": on_stage}
             run_token, sink_token = _RUN.set(run), _TOKEN_SINK.set(on_token)
             try:
                 with usage.deadline(_deadline_seconds()), usage.collect() as events:

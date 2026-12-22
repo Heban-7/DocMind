@@ -91,6 +91,10 @@ class Citation(BaseModel):
             "(e.g. 'iii', '12'). None when unknown -- page_number still applies."
         ),
     )
+    checked_numbers: list[str] = Field(
+        default_factory=list,
+        description="figures of the answer that the number checker matched in this evidence, as written",
+    )
 
     @property
     def page_ref(self) -> str:

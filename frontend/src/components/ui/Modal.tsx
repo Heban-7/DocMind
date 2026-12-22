@@ -10,8 +10,11 @@ interface ModalProps {
   /** visually hide the title (it still names the dialog for screen readers) */
   hideTitle?: boolean;
   className?: string;
-  /** "dialog" is centred; "drawer" slides in full height from the left (menus on small screens) */
-  variant?: "dialog" | "drawer";
+  /**
+   * "dialog" is centred; "drawer" comes in full height from the left (menus on
+   * small screens); "sheet" fills a phone screen and is a centred dialog from sm up
+   */
+  variant?: "dialog" | "drawer" | "sheet";
   children: React.ReactNode;
 }
 
@@ -71,12 +74,13 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
 
   if (!open || typeof document === "undefined") return null;
   const drawer = variant === "drawer";
-  // on document.body: a parent with a backdrop filter (the glass headers) would
-  // otherwise become the frame of this fixed overlay and clip it
+  const sheet = variant === "sheet";
+  // on document.body: a parent with a backdrop filter would otherwise become
+  // the frame of this fixed overlay and clip it
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex bg-black/60   ${
-        drawer ? "items-stretch justify-start" : "items-center justify-center p-4"
+      className={`fixed inset-0 z-50 flex bg-black/60 ${
+        drawer ? "items-stretch justify-start" : sheet ? "items-stretch justify-center sm:items-center sm:p-4" : "items-center justify-center p-4"
       }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -88,8 +92,8 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-sheet  border-rule  shadow-dialog outline-none ${
-          drawer ? "h-full w-75 max-w-[85vw] border-r overflow-y-auto" : "border rounded-md"
+        className={`bg-sheet border-rule shadow-dialog outline-none ${
+          drawer ? "h-full w-75 max-w-[85vw] border-r overflow-y-auto" : sheet ? "sm:border sm:rounded-md" : "border rounded-md"
         } ${className}`}
       >
         <h2 id={titleId} className={hideTitle ? "sr-only" : "text-title font-bold text-ink"}>

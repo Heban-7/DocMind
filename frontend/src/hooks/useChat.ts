@@ -80,10 +80,12 @@ export function useChat() {
                 ? {
                     ...msg,
                     content: done.answer || msg.content,
+                    marked: done.answerMarked,
                     provenance: done.provenance,
                     status: done.status,
                     usage: done.usage,
                     followUps: done.followUps,
+                    stage: undefined,
                   }
                 : msg
             )
@@ -95,6 +97,9 @@ export function useChat() {
           setMessages((prev) => prev.filter((msg) => msg.id !== aiMsgId));
           setError(err.message || "Streaming response failed");
           setIsLoading(false);
+        },
+        (stage) => {
+          setMessages((prev) => prev.map((msg) => (msg.id === aiMsgId ? { ...msg, stage } : msg)));
         }
       );
     },
@@ -120,6 +125,7 @@ export function useChat() {
         provenance: m.provenance ?? undefined,
         status: m.status ?? undefined,
         usage: m.usage ?? undefined,
+        marked: m.marked ?? undefined,
       }));
       setMessages(uiMsgs);
       return res;

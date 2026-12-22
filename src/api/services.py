@@ -363,6 +363,7 @@ def _chat_response(payload: ChatRequest, prepared: PreparedChat, answer) -> Chat
     return ChatResponse(
         response=answer.answer,
         thread_id=payload.thread_id,
+        answer_marked=getattr(answer, "answer_marked", "") or "",
         provenance=_provenance(answer, prepared.doc_pin),
         follow_ups=list(answer.follow_ups or []),
         status=answer.status,
@@ -373,8 +374,9 @@ def _chat_response(payload: ChatRequest, prepared: PreparedChat, answer) -> Chat
     )
 
 
-def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_token=None):
+def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_token=None, on_stage=None):
     """Run the agent and write its model calls to the ledger, whatever the outcome."""
+    extra = {"on_stage": on_stage} if on_stage is not None else {}
     with usage.collect() as events:
         try:
             return prepared.agent.ask(
@@ -382,6 +384,7 @@ def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_
                 thread_id=checkpoint_key(principal.tenant_id, payload.thread_id),
                 on_token=on_token,
                 mode=prepared.mode,
+                **extra,
             )
         finally:
             ledger.record(
@@ -403,6 +406,7 @@ def _keep_answer(principal: Principal, res: ChatResponse) -> None:
             status=res.status,
             provenance=res.provenance,
             usage=res.usage.model_dump(),
+            marked=res.answer_marked,
         )
     except Exception:  # pragma: no cover - the answer was already given
         logger.warning("could not store the answer's citations thread_id=%s", res.thread_id, exc_info=True)
@@ -425,9 +429,11 @@ def _sse(event: dict) -> str:
 def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: PreparedChat):
     """Server-Sent Events: the answer's text as the model writes it, then the checked answer.
 
-    Events: {"type": "token", "token": "..."} while the answer is written;
-    then {"type": "done", "answer": <the verified text, which replaces the
-    streamed text>, "provenance", "follow_ups", "status", "usage",
+    Events: {"type": "stage", "stage": "understand" | "retrieve" | "answer" |
+    "check"} as each step starts; {"type": "token", "token": "..."} while the
+    answer is written; then {"type": "done", "answer": <the verified text,
+    which replaces the streamed text>, "answer_marked" (the same with [[n]]
+    evidence marks), "provenance", "follow_ups", "status", "usage",
     "verification"}; or {"type": "error", "kind", "message"} when the model
     provider fails (the answer is then not saved as "not found").
     """
@@ -436,7 +442,13 @@ def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: Pre
 
     def work() -> None:
         try:
-            answer = _ask(payload, prepared, principal, on_token=lambda t: pieces.put(("token", t)))
+            answer = _ask(
+                payload,
+                prepared,
+                principal,
+                on_token=lambda t: pieces.put(("token", t)),
+                on_stage=lambda s: pieces.put(("stage", s)),
+            )
             repos.record_turn(principal, payload.thread_id, question=payload.message)
             res = _chat_response(payload, prepared, answer)
             _keep_answer(principal, res)
@@ -457,12 +469,15 @@ def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: Pre
             return
         if kind == "token":
             yield _sse({"type": "token", "token": value})
+        elif kind == "stage":
+            yield _sse({"type": "stage", "stage": value})
         elif kind == "done":
             res: ChatResponse = value
             yield _sse(
                 {
                     "type": "done",
                     "answer": res.response,
+                    "answer_marked": res.answer_marked,
                     "provenance": res.provenance,
                     "follow_ups": res.follow_ups,
                     "status": res.status,
@@ -508,6 +523,7 @@ def fetch_history(thread_id: str, *, principal: Principal) -> HistoryResponse:
             msg.provenance = list(stored.get("provenance") or [])
             msg.status = stored.get("status")
             msg.usage = AnswerUsage(**stored["usage"]) if stored.get("usage") else None
+            msg.marked = stored.get("marked") or None
         messages.append(msg)
     return HistoryResponse(
         thread_id=tid,

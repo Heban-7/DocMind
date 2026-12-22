@@ -263,6 +263,9 @@ def test_reopened_chat_keeps_its_citations_and_cost(client):
     assert answer["provenance"] == live["provenance"]
     assert answer["status"] == live["status"]
     assert answer["usage"]["model"] == live["usage"]["model"] and answer["usage"]["cost_usd"] == live["usage"]["cost_usd"]
+    # the numbered evidence mark points at the first citation, live and reopened
+    assert "[[1]]" in live["answer_marked"] and "[E1]" not in live["answer_marked"]
+    assert answer["marked"] == live["answer_marked"]
 
     # another tenant reusing the thread id sees none of it
     assert _chat(client, b, thread, message="Beta question").status_code == 200

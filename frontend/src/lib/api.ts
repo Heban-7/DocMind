@@ -196,6 +196,8 @@ export async function sendChatMessage(
 
 export interface StreamDone {
   answer: string;
+  /** the answer with [[n]] where it cites provenance[n-1] */
+  answerMarked?: string;
   provenance: ProvenanceCitation[];
   followUps: string[];
   status: string;
@@ -211,7 +213,9 @@ export async function sendChatMessageStream(
   payload: ChatRequest,
   onToken: (token: string) => void,
   onDone: (done: StreamDone) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  /** the step the answer is on: understand, retrieve, answer, check */
+  onStage?: (stage: string) => void
 ): Promise<void> {
   try {
     const res = await authFetch(`${API_BASE}/chat/stream`, {
@@ -247,7 +251,9 @@ export async function sendChatMessageStream(
         let data: {
           type?: string;
           token?: string;
+          stage?: string;
           answer?: string;
+          answer_marked?: string;
           provenance?: ProvenanceCitation[];
           follow_ups?: string[];
           status?: string;
@@ -261,10 +267,13 @@ export async function sendChatMessageStream(
         }
         if (data.type === "token" && typeof data.token === "string") {
           onToken(data.token);
+        } else if (data.type === "stage" && typeof data.stage === "string") {
+          onStage?.(data.stage);
         } else if (data.type === "done") {
           finished = true;
           onDone({
             answer: data.answer ?? "",
+            answerMarked: data.answer_marked || undefined,
             provenance: data.provenance || [],
             followUps: data.follow_ups || [],
             status: data.status || "answered",

@@ -23,6 +23,10 @@ export interface PdfPageViewerProps {
   boxes?: PageBox[];
   boxesPage?: number;
   onPageCount?: (n: number) => void;
+  /** a public file to show instead of the account's document (the demo) */
+  fileUrl?: string;
+  /** the citation's number, shown on the corner of its first box */
+  mark?: number;
 }
 
 /**
@@ -30,7 +34,7 @@ export interface PdfPageViewerProps {
  * (with the sign-in header, never a token in the URL); turning pages only
  * renders another page of the loaded document.
  */
-export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], boxesPage, onPageCount }: PdfPageViewerProps) {
+export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], boxesPage, onPageCount, fileUrl, mark }: PdfPageViewerProps) {
   const holder = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [pages, setPages] = useState(0);
@@ -38,7 +42,7 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
   const [error, setError] = useState<string | null>(null);
 
   // the same object for the whole life of the document, or react-pdf reloads it
-  const file = useMemo(() => documentPdfSource(docId), [docId]);
+  const file = useMemo(() => (fileUrl ? { url: fileUrl } : documentPdfSource(docId)), [docId, fileUrl]);
 
   useEffect(() => {
     const el = holder.current;
@@ -123,6 +127,7 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
                 shown.map((b, i) => (
                   <EvidenceBox
                     key={i}
+                    n={i === 0 ? mark : undefined}
                     tone={b.tone === "secondary" ? "secondary" : "primary"}
                     label={b.label}
                     draw

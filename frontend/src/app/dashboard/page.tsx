@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import ChatInput, { type SearchScope } from "@/components/chat/ChatInput";
 import ChatMessage from "@/components/chat/ChatMessage";
 import DocumentChip from "@/components/chat/DocumentChip";
+import { EvidenceDock, EvidenceProvider, useEvidence } from "@/components/chat/EvidenceView";
 import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
 import WelcomeState from "@/components/chat/WelcomeState";
 import AppShell from "@/components/layout/AppShell";
@@ -24,9 +25,11 @@ const NO_DOCUMENT_REPLY =
 export default function DashboardPage() {
   return (
     <LibraryProvider>
-      <Suspense fallback={null}>
-        <Chat />
-      </Suspense>
+      <EvidenceProvider>
+        <Suspense fallback={null}>
+          <Chat />
+        </Suspense>
+      </EvidenceProvider>
     </LibraryProvider>
   );
 }
@@ -48,6 +51,7 @@ function Chat() {
     pendingFile,
     setPendingFile,
   } = useUpload();
+  const { close: closeEvidence } = useEvidence();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scope, setScope] = useState<SearchScope>("report");
   const [strict, setStrict] = useState(false);
@@ -73,6 +77,7 @@ function Chat() {
   };
 
   const handleSelectThread = async (id: string) => {
+    closeEvidence();
     const res = await loadThread(id);
     if (res?.document_info) setThreadDocument(id, res.document_info);
     setScope(res?.document_info ? "report" : "all");
@@ -80,6 +85,7 @@ function Chat() {
   };
 
   const handleNewChat = () => {
+    closeEvidence();
     newChat();
     setScope("report");
     window.history.replaceState(null, "", "/dashboard");
@@ -156,7 +162,10 @@ function Chat() {
       }}
     >
       {activeError && (
-        <div role="alert" className="flex items-center justify-between gap-2 border-b border-query/40 bg-query-wash px-4 py-2 text-small text-query sm:px-6">
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-query/40 bg-query-wash px-4 py-2 text-small text-query sm:px-6"
+        >
           <span className="flex min-w-0 items-center gap-2">
             <Icon name="error" size={18} />
             <span>{activeError}</span>
@@ -165,50 +174,55 @@ function Chat() {
         </div>
       )}
 
-      <section ref={scrollRef} aria-label="Conversation" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
-        <div className="flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10">
-          {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
-            <WelcomeState documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
-          )}
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <section ref={scrollRef} aria-label="Conversation" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
+            <div className="flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10">
+              {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
+                <WelcomeState documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
+              )}
 
-          {isCurrentThreadUploading && (uploadingNow || uploadState === "error") ? (
-            <ProcessingProgressMessage
-              fileName={selectedFile?.name || "Document.pdf"}
-              fileSizeMb={selectedFile ? (selectedFile.size / (1024 * 1024)).toFixed(2) : null}
-              uploadState={uploadState}
-              progress={progress}
-              progressLabel={progressLabel}
-              error={uploadError}
-              onRetry={selectedFile ? () => void handleUpload(selectedFile) : undefined}
-            />
-          ) : activeDoc ? (
-            <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} />
-          ) : null}
+              {isCurrentThreadUploading && (uploadingNow || uploadState === "error") ? (
+                <ProcessingProgressMessage
+                  fileName={selectedFile?.name || "Document.pdf"}
+                  fileSizeMb={selectedFile ? (selectedFile.size / (1024 * 1024)).toFixed(2) : null}
+                  uploadState={uploadState}
+                  progress={progress}
+                  progressLabel={progressLabel}
+                  error={uploadError}
+                  onRetry={selectedFile ? () => void handleUpload(selectedFile) : undefined}
+                />
+              ) : activeDoc ? (
+                <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} />
+              ) : null}
 
-          <div className="space-y-10 pb-4">
-            {messages.map((msg) => (
-              <ChatMessage key={msg.id} message={msg} />
-            ))}
-          </div>
+              <div className="space-y-10 pb-4">
+                {messages.map((msg) => (
+                  <ChatMessage key={msg.id} message={msg} />
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <p className="sr-only" role="status" aria-live="polite">
+            {announcement}
+          </p>
+
+          <ChatInput
+            onSend={handleSend}
+            isLoading={isLoading}
+            onAttachFile={handleUpload}
+            selectedModel={selectedModel}
+            onSelectModel={setSelectedModel}
+            scope={scope}
+            onScope={setScope}
+            hasReport={!!(activeDoc?.document_id || activeDocId)}
+            strict={strict}
+            onStrict={setStrict}
+          />
         </div>
-      </section>
-
-      <p className="sr-only" role="status" aria-live="polite">
-        {announcement}
-      </p>
-
-      <ChatInput
-        onSend={handleSend}
-        isLoading={isLoading}
-        onAttachFile={handleUpload}
-        selectedModel={selectedModel}
-        onSelectModel={setSelectedModel}
-        scope={scope}
-        onScope={setScope}
-        hasReport={!!(activeDoc?.document_id || activeDocId)}
-        strict={strict}
-        onStrict={setStrict}
-      />
+        <EvidenceDock />
+      </div>
     </AppShell>
   );
 }

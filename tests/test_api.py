@@ -181,10 +181,11 @@ def test_stream_sends_tokens_then_the_checked_answer():
             class llm:  # noqa: N801
                 model, provider = "gpt-4o-mini", "openai"
 
-        def ask(self, message, *, thread_id, on_token, mode):
+        def ask(self, message, *, thread_id, on_token, mode, on_stage=None):
             from src.models.provenance import ProvenanceChain
             from src.models.query import QueryAnswer
 
+            on_stage("retrieve")
             on_token("It was ")
             on_token("ETB 5 [Page 2].")
             return QueryAnswer(
@@ -199,7 +200,8 @@ def test_stream_sends_tokens_then_the_checked_answer():
             _json.loads(chunk[len("data: "):])
             for chunk in services.run_chat_stream(payload, principal=_PRINCIPAL, prepared=prepared)
         ]
-    assert [e["type"] for e in events] == ["token", "token", "done"]
+    assert [e["type"] for e in events] == ["stage", "token", "token", "done"]
+    assert events[0]["stage"] == "retrieve" and "answer_marked" in events[-1]
     assert events[-1]["answer"].startswith("Not found") and events[-1]["status"] == "not_found"
     assert events[-1]["usage"]["model"] == "gpt-4o-mini" and events[-1]["usage"]["first_token_s"] == 0.6
 

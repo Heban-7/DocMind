@@ -84,6 +84,8 @@ class AnswerUsage(BaseModel):
 class ChatResponse(BaseModel):
     response: str
     thread_id: str
+    # the answer with [[n]] where it cites provenance[n-1]: numbered evidence marks
+    answer_marked: str = ""
     provenance: list[dict[str, Any]] = Field(default_factory=list)
     follow_ups: list[str] = Field(
         default_factory=list,
@@ -117,6 +119,7 @@ class HistoryMessage(BaseModel):
     provenance: list[dict[str, Any]] = Field(default_factory=list)
     status: Optional[str] = None
     usage: Optional[AnswerUsage] = None
+    marked: Optional[str] = None
 
 
 class HistoryResponse(BaseModel):

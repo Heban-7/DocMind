@@ -93,6 +93,7 @@ def assemble_provenance(
     pdf_path: str | Path | None = None,
     max_citations: int = 8,
     pdf_for: Callable[[str], str | Path | None] | None = None,
+    index_out: list[int | None] | None = None,
 ) -> ProvenanceChain:
     """Build an ordered, deduplicated ProvenanceChain from tool evidence.
 
@@ -100,6 +101,8 @@ def assemble_provenance(
     (hits are concatenated in order). Empty input -> empty chain.
     ``pdf_for`` maps a hit's document id to its PDF, so an answer that cites
     two documents boxes each on its own file; ``pdf_path`` is the fallback.
+    ``index_out``, when given, receives for every hit the index of the citation
+    that stands for it (a duplicate points at the first), or None when skipped.
     """
     hits: list[EvidenceHit] = []
     for item in evidence:
@@ -109,20 +112,29 @@ def assemble_provenance(
             hits.append(item)
 
     citations: list[Citation] = []
-    seen: set[tuple] = set()
+    seen: dict[tuple, int] = {}
     for hit in hits:
+        if len(citations) >= max_citations and index_out is None:
+            break
         citation = citation_from_hit(hit, pdf_path=_pdf(hit, pdf_path, pdf_for))
         key = _dedupe_key(citation)
         if key in seen:
+            if index_out is not None:
+                index_out.append(seen[key])
+            continue
+        if len(citations) >= max_citations:
+            index_out.append(None)  # type: ignore[union-attr]  # only reached with index_out
             continue
         # Prefer hits that carry a real content hash when deduping near-duplicates
         # already handled by key; still skip empty-echo citations with no text.
         if not citation.excerpt and not citation.content_hash:
+            if index_out is not None:
+                index_out.append(None)
             continue
-        seen.add(key)
+        seen[key] = len(citations)
+        if index_out is not None:
+            index_out.append(len(citations))
         citations.append(citation)
-        if len(citations) >= max_citations:
-            break
 
     return ProvenanceChain(citations=citations)
 

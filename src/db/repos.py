@@ -398,15 +398,16 @@ def save_answer(
     status: str,
     provenance: list[dict[str, Any]],
     usage: dict[str, Any],
+    marked: str = "",
 ) -> None:
     """Keep what an answer cited and cost, so a reopened chat can show it."""
     with tenant_tx(principal.tenant_id) as conn:
         conn.execute(
-            "INSERT INTO chat_answers (thread_id, answer_hash, status, provenance, usage)"
-            " SELECT %s, %s, %s, %s, %s WHERE EXISTS"
+            "INSERT INTO chat_answers (thread_id, answer_hash, status, provenance, usage, answer_marked)"
+            " SELECT %s, %s, %s, %s, %s, %s WHERE EXISTS"
             " (SELECT 1 FROM threads WHERE id = %s AND user_id = %s)",
             (thread_id, answer_hash(text), status or "answered", Jsonb(provenance or []), Jsonb(usage or {}),
-             thread_id, principal.user_id),
+             marked or "", thread_id, principal.user_id),
         )
 
 
@@ -414,12 +415,15 @@ def answers_for_thread(principal: Principal, thread_id: str) -> dict[str, dict[s
     """The caller's stored answers in one thread, by answer hash (newest wins)."""
     with tenant_tx(principal.tenant_id) as conn:
         rows = conn.execute(
-            "SELECT a.answer_hash, a.status, a.provenance, a.usage FROM chat_answers a"
+            "SELECT a.answer_hash, a.status, a.provenance, a.usage, a.answer_marked FROM chat_answers a"
             " JOIN threads t ON t.tenant_id = a.tenant_id AND t.id = a.thread_id"
             " WHERE a.thread_id = %s AND t.user_id = %s ORDER BY a.created_at, a.id",
             (thread_id, principal.user_id),
         ).fetchall()
-    return {r["answer_hash"]: {"status": r["status"], "provenance": r["provenance"], "usage": r["usage"]} for r in rows}
+    return {
+        r["answer_hash"]: {"status": r["status"], "provenance": r["provenance"], "usage": r["usage"], "marked": r["answer_marked"]}
+        for r in rows
+    }
 
 
 def list_threads(principal: Principal) -> list[ThreadRow]:

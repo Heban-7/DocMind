@@ -124,6 +124,8 @@ export interface ProvenanceCitation {
   content_hash?: string;
   chunk_id?: string | null;
   excerpt?: string;
+  /** figures of the answer the number checker matched in this evidence */
+  checked_numbers?: string[];
   [key: string]: unknown;
 }
 
@@ -173,6 +175,8 @@ export interface HistoryMessage {
   provenance?: ProvenanceCitation[];
   status?: string | null;
   usage?: AnswerUsage | null;
+  /** the answer with [[n]] evidence marks */
+  marked?: string | null;
 }
 
 export interface HistoryResponse {
@@ -217,6 +221,10 @@ export interface ChatMessageUI {
   status?: string;
   usage?: AnswerUsage;
   followUps?: string[];
+  /** the answer with [[n]] where it cites provenance[n-1] */
+  marked?: string;
+  /** while answering: understand, retrieve, answer, check */
+  stage?: string;
 }
 
 export interface UploadedDocument {
