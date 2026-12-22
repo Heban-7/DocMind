@@ -18,25 +18,34 @@ interface EvidenceMarkProps {
   /** "page 16" */
   where?: string;
   onOpen?: () => void;
+  /** the mark whose box is shown now, where one box is shown at a time */
+  pressed?: boolean;
 }
 
 /**
  * The evidence mark: a numbered highlighter tab after a figure in an answer.
  * The same number sits on the corner of the box drawn on the source page.
  */
-export function EvidenceMark({ n, state = "unchecked", where, onOpen }: EvidenceMarkProps) {
+export function EvidenceMark({ n, state = "unchecked", where, onOpen, pressed }: EvidenceMarkProps) {
   const label = `Evidence ${n}${where ? `, ${where}` : ""}, ${STATE_WORD[state]}`;
   const body = (
     <>
       <span>{n}</span>
-      {state === "checked" && <Icon name="check" size={12} className="text-tick" />}
+      {state === "checked" && <Icon name="check" size={12} className={pressed ? "" : "text-tick"} />}
       {state === "failed" && <Icon name="error" size={12} className="text-query" />}
     </>
   );
   const cls =
     "inline-flex items-center gap-0.5 align-super mx-0.5 rounded-sm border border-highlight-line/60 bg-highlight-wash px-1 text-caption leading-none font-bold text-ink";
   return onOpen ? (
-    <button type="button" onClick={onOpen} aria-label={label} title={label} className={`${cls} hover:border-highlight-line`}>
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      className={`${cls} hover:border-highlight-line ${pressed ? "border-highlight-line! bg-highlight! text-black!" : ""}`}
+    >
       {body}
     </button>
   ) : (

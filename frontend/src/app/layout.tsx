@@ -15,10 +15,24 @@ const serif = Source_Serif_4({ subsets: ["latin", "latin-ext"], variable: "--fon
 // Amharic in the corpus' forms and statements
 const ethiopic = Noto_Sans_Ethiopic({ subsets: ["ethiopic"], variable: "--font-ethiopic", display: "swap", preload: false });
 
+// The address the site is served from, for absolute links in shared previews.
+// Unset, Next.js uses the Vercel deployment address, or localhost in development.
+const site = process.env.NEXT_PUBLIC_SITE_URL;
+
+const description =
+  "DocMind reads annual reports, audited statements and scans, answers in plain language, and boxes every figure it cites on the page that prints it.";
+
 export const metadata: Metadata = {
+  ...(site ? { metadataBase: new URL(site) } : {}),
   title: "DocMind | Answers from financial reports, with the source boxed",
-  description:
-    "DocMind reads annual reports, audited statements and scans, answers in plain language, and boxes every figure it cites on the page that prints it.",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "DocMind",
+    title: "DocMind: answers from financial reports, with the source boxed",
+    description,
+  },
+  twitter: { card: "summary_large_image" },
   icons: {
     icon: "/logo.jpg",
     shortcut: "/logo.jpg",

@@ -20,6 +20,8 @@
       "first_token_p50_s": 5.06,
       "cost_per_question_usd": 0.000263,
       "llm_calls_mean": 3,
+      "input_tokens_mean": 1198,
+      "output_tokens_mean": 139,
       "figures_intact_pct": 78.3,
       "fact_correct_pct": 49.5,
       "pages": 1237,
@@ -50,6 +52,8 @@
       "first_token_p50_s": 7.68,
       "cost_per_question_usd": 0.000277,
       "llm_calls_mean": 3,
+      "input_tokens_mean": 1272,
+      "output_tokens_mean": 143,
       "figures_intact_pct": 97.3,
       "fact_correct_pct": 56.0,
       "pages": 1237,
@@ -70,6 +74,8 @@
       "first_token_p50_s": 9.69,
       "cost_per_question_usd": 0.000636,
       "llm_calls_mean": 3,
+      "input_tokens_mean": 3187,
+      "output_tokens_mean": 263,
       "figures_intact_pct": 97.3,
       "fact_correct_pct": 94.6,
       "pages": 1237,
@@ -90,6 +96,8 @@
       "first_token_p50_s": 10.6,
       "cost_per_question_usd": 0.000872,
       "llm_calls_mean": 3,
+      "input_tokens_mean": 4679,
+      "output_tokens_mean": 284,
       "figures_intact_pct": 97.3,
       "fact_correct_pct": 94.6,
       "pages": 1237,
@@ -111,6 +119,8 @@
       "first_token_p50_s": 1.1,
       "cost_per_question_usd": 0.00056,
       "llm_calls_mean": 1,
+      "input_tokens_mean": 3389,
+      "output_tokens_mean": 84,
       "figures_intact_pct": 97.3,
       "fact_correct_pct": 94.6,
       "pages": 1237,
@@ -134,6 +144,8 @@
       "llm_calls_mean": 1,
       "box_on_figure_pct": 97.8,
       "box_on_figure_facts_only_pct": 86.7,
+      "input_tokens_mean": 3389,
+      "output_tokens_mean": 85,
       "figures_intact_pct": 97.3,
       "fact_correct_pct": 94.6,
       "pages": 1237,
@@ -181,7 +193,9 @@
       "latency_p50_s": 2.35,
       "first_token_p50_s": 1.1,
       "cost_per_question_usd": 0.00056,
-      "llm_calls_mean": 1
+      "llm_calls_mean": 1,
+      "input_tokens_mean": 3389,
+      "output_tokens_mean": 84
     },
     {
       "model": "gpt-6-luna",
@@ -196,7 +210,9 @@
       "latency_p50_s": 1.89,
       "first_token_p50_s": 1.29,
       "cost_per_question_usd": 0.000379,
-      "llm_calls_mean": 1
+      "llm_calls_mean": 1,
+      "input_tokens_mean": 3388,
+      "output_tokens_mean": 79
     }
   ],
   "speed": [

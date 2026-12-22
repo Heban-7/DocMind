@@ -50,12 +50,10 @@ export default function Navbar() {
             <Link
               key={link.href}
               href={link.href}
-              
+
               aria-current={pathname === link.href ? "page" : undefined}
               className={` text-small transition-colors ${
-                pathname === link.href
-                  ? "text-ink font-bold border-b-2 border-ink pb-1"
-                  : "text-ink hover:text-ink font-medium"
+                pathname === link.href ? "text-ink font-bold border-b-2 border-ink pb-1" : "text-ink hover:text-ink font-medium"
               }`}
             >
               {link.label}
@@ -80,11 +78,8 @@ export default function Navbar() {
         {isAuthenticated && user ? (
           <AccountMenu />
         ) : (
-          <Link
-            href="/login"
-            className="hidden sm:inline text-small text-ink hover:text-ink font-medium transition-colors"
-          >
-            Sign In
+          <Link href="/login" className="hidden sm:inline text-small text-ink hover:text-ink font-medium transition-colors">
+            Sign in
           </Link>
         )}
 
@@ -126,30 +121,18 @@ export default function Navbar() {
               href={link.href}
               onClick={() => setMenuOpen(false)}
               aria-current={pathname === link.href ? "page" : undefined}
-              className={`px-4 py-2 rounded-md text-body ${
-                pathname === link.href
-                  ? "bg-ink/8 text-ink font-bold"
-                  : "text-ink hover:bg-well"
-              }`}
+              className={`px-4 py-2 rounded-md text-body ${pathname === link.href ? "bg-ink/8 text-ink font-bold" : "text-ink hover:bg-well"}`}
             >
               {link.label}
             </Link>
           ))}
         </nav>
         {!isAuthenticated && (
-          <Link
-            href="/login"
-            onClick={() => setMenuOpen(false)}
-            className="mt-4 px-4 py-2 rounded-md border border-line text-center text-ink"
-          >
-            Sign In
+          <Link href="/login" onClick={() => setMenuOpen(false)} className="mt-4 px-4 py-2 rounded-md border border-line text-center text-ink">
+            Sign in
           </Link>
         )}
-        <Link
-          href="/dashboard"
-          onClick={handleDashboardClick}
-          className="mt-2 px-4 py-2 rounded-md bg-ink text-on-ink text-center font-bold"
-        >
+        <Link href="/dashboard" onClick={handleDashboardClick} className="mt-2 px-4 py-2 rounded-md bg-ink text-on-ink text-center font-bold">
           Open DocMind
         </Link>
       </Modal>

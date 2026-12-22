@@ -46,7 +46,20 @@ def _qa(report: dict) -> dict:
         "citation_support_mean", "retrieval_hit_at_5_pct", "latency_p50_s", "first_token_p50_s",
         "cost_per_question_usd", "llm_calls_mean", "box_on_figure_pct", "box_on_figure_facts_only_pct",
     )
-    return {k: o.get(k) for k in keys if o.get(k) is not None}
+    out = {k: o.get(k) for k in keys if o.get(k) is not None}
+    out.update(_tokens(report))
+    return out
+
+
+def _tokens(report: dict) -> dict:
+    """Mean model tokens read and written per question, where the run recorded them."""
+    results = (report.get("qa") or {}).get("results") or []
+    out = {}
+    for key in ("input_tokens", "output_tokens"):
+        values = [r[key] for r in results if isinstance(r.get(key), (int, float))]
+        if values and any(values):
+            out[f"{key}_mean"] = round(sum(values) / len(values))
+    return out
 
 
 def _extraction(report: dict) -> dict:
