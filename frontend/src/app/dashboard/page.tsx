@@ -91,14 +91,18 @@ function Chat() {
     if (opened.current) return;
     opened.current = true;
     const id = search.get("thread");
-    if (id) void handleSelectThread(id);
+    // after this render: opening a chat sets state
+    if (id) setTimeout(() => void handleSelectThread(id), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!pendingFile) return;
     const file = pendingFile;
-    setPendingFile(null);
-    void handleUpload(file);
+    const t = setTimeout(() => {
+      setPendingFile(null);
+      void handleUpload(file);
+    }, 0);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFile]);
 
