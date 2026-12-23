@@ -24,12 +24,6 @@ export interface RailHandlers {
   uploadState?: string;
 }
 
-const NAV = [
-  { href: "/dashboard", label: "Chat", icon: "chat" },
-  { href: "/review", label: "Review", icon: "fact_check" },
-  { href: "/usage", label: "Usage", icon: "payments" },
-];
-
 const rowBase = "w-full flex items-center gap-2 rounded-md px-3 py-1.5 text-left text-small";
 
 function ChatRow({ thread, active, onOpen }: { thread: ThreadSummary; active: boolean; onOpen: () => void }) {
@@ -38,7 +32,7 @@ function ChatRow({ thread, active, onOpen }: { thread: ThreadSummary; active: bo
       type="button"
       onClick={onOpen}
       aria-current={active ? "true" : undefined}
-      className={`${rowBase} ${active ? "bg-ink/8 font-bold text-ink" : "text-ink hover:bg-well"}`}
+      className={`${rowBase} ${active ? "bg-brand-wash font-bold text-brand" : "text-ink hover:bg-well"}`}
       title={thread.title}
     >
       <Icon name="chat_bubble" size={16} className="text-graphite" />
@@ -89,46 +83,23 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
 
   return (
     <div className="flex h-full flex-col">
-      <Link href="/dashboard" onClick={done} className="mx-4 mb-4 flex items-center gap-2 rounded-md" aria-label="DocMind: chat">
+      <Link href="/" onClick={done} className="mx-4 mb-4 flex items-center gap-2 rounded-md" aria-label="DocMind: home page">
         <Image src="/logo.jpg" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-cover" />
-        <span className="text-title font-bold text-ink">DocMind</span>
+        <span className="font-display text-title font-bold text-ink">DocMind</span>
       </Link>
 
       <div className="px-4">
         <button
           type="button"
           onClick={newChat}
-          className="mb-3 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink font-bold text-on-ink hover:bg-ink/85"
+          className="mb-3 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-brand font-bold text-on-brand hover:bg-brand-strong"
         >
           <Icon name="add" size={18} />
           New chat
         </button>
       </div>
 
-      <nav aria-label="App" className="px-4 space-y-0.5">
-        {NAV.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={done}
-              aria-current={active ? "page" : undefined}
-              className={`${rowBase} ${active ? "bg-ink/8 font-bold text-ink" : "text-ink hover:bg-well"}`}
-            >
-              <Icon name={item.icon} size={18} />
-              <span className="flex-1">{item.label}</span>
-              {item.href === "/review" && reviewCount > 0 && (
-                <span className="rounded-sm bg-query-wash px-1.5 text-caption font-bold text-query" aria-label={`${reviewCount} to review`}>
-                  {reviewCount}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <section aria-labelledby="library-title" className="mt-6 flex min-h-0 flex-1 flex-col">
+      <section aria-labelledby="library-title" className="mt-3 flex min-h-0 flex-1 flex-col">
         <h2 id="library-title" className="px-7 pb-1 text-small font-bold text-graphite">
           Library
         </h2>
@@ -151,7 +122,7 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
                       href={`/documents/${d.document_id}`}
                       onClick={done}
                       aria-current={here ? "page" : undefined}
-                      className={`${rowBase} ${here ? "bg-ink/8 font-bold" : "hover:bg-well"} text-ink`}
+                      className={`${rowBase} ${here ? "bg-brand-wash font-bold text-brand" : "text-ink hover:bg-well"}`}
                       title={`${displayFileName(d.file_name)}: fields and pages`}
                     >
                       <Icon name="description" size={16} className="text-graphite" />
@@ -199,12 +170,18 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
             trigger={
               <>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-caption font-bold text-on-ink">
+                  <span
+                    aria-hidden="true"
+                    className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-caption font-bold text-on-brand"
+                  >
                     {user.email.charAt(0).toUpperCase()}
+                    {reviewCount > 0 && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-query ring-2 ring-sheet" />}
                   </span>
                   <span className="min-w-0">
                     <span className="block max-w-40 truncate text-caption font-bold text-ink">{user.email}</span>
-                    <span className="block text-caption text-graphite">Account and settings</span>
+                    <span className="block text-caption text-graphite">
+                      {reviewCount > 0 ? `Account, ${reviewCount} to review` : "Account, usage and settings"}
+                    </span>
                   </span>
                 </span>
                 <Icon name="expand_less" size={18} className="text-graphite" />
@@ -212,9 +189,48 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
             }
             header={<p className="text-caption text-graphite">Signed in</p>}
             items={[
-              { label: theme === "light" ? "Dark theme" : "Light theme", icon: theme === "light" ? "dark_mode" : "light_mode", onSelect: toggle },
+              {
+                label: "Review",
+                icon: "fact_check",
+                badge: reviewCount > 0 ? String(reviewCount) : undefined,
+                onSelect: () => {
+                  router.push("/review");
+                  done();
+                },
+              },
+              ...(user.is_admin
+                ? [
+                    {
+                      label: "Messages",
+                      icon: "mail",
+                      onSelect: () => {
+                        router.push("/messages");
+                        done();
+                      },
+                    },
+                  ]
+                : []),
+              {
+                label: "Usage and spending",
+                icon: "payments",
+                onSelect: () => {
+                  router.push("/usage");
+                  done();
+                },
+              },
+              {
+                label: theme === "light" ? "Dark theme" : "Light theme",
+                icon: theme === "light" ? "dark_mode" : "light_mode",
+                onSelect: toggle,
+                separated: true,
+              },
+              { label: "Home page", icon: "home", onSelect: () => router.push("/") },
               { label: "Benchmarks", icon: "monitoring", onSelect: () => router.push("/benchmarks") },
-              { label: "How DocMind works", icon: "help", onSelect: () => window.open("https://github.com/Heban-7/DocMind#readme", "_blank", "noreferrer") },
+              {
+                label: "How DocMind works",
+                icon: "help",
+                onSelect: () => window.open("https://github.com/Heban-7/DocMind#readme", "_blank", "noreferrer"),
+              },
               { label: "About", icon: "info", onSelect: () => router.push("/about") },
               { label: "Sign out", icon: "logout", tone: "query", onSelect: logout },
             ]}

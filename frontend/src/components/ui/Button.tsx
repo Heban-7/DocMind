@@ -3,17 +3,19 @@ import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "reac
 
 import Icon from "@/components/ui/Icon";
 
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
-export type ButtonSize = "sm" | "md";
+export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "night";
+export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
   "inline-flex items-center justify-center gap-2 rounded-md font-bold whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
-const SIZES: Record<ButtonSize, string> = { sm: "h-8 px-3 text-small", md: "h-10 px-4 text-body" };
+const SIZES: Record<ButtonSize, string> = { sm: "h-8 px-3 text-small", md: "h-10 px-4 text-body", lg: "h-12 px-6 text-body" };
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-ink text-on-ink hover:bg-ink/85",
+  primary: "bg-brand text-on-brand hover:bg-brand-strong",
   secondary: "bg-sheet text-ink border border-line hover:bg-well",
   quiet: "text-ink hover:bg-well",
   danger: "bg-query-wash text-query border border-query/40 hover:border-query",
+  // the second action on a night band
+  night: "text-on-night border border-night-rule hover:bg-night-raised",
 };
 
 /** The class list of a button, for elements that cannot be <Button> (a label, a summary). */
@@ -41,7 +43,7 @@ export default function Button({
 }: Common & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type={type} className={buttonClass(variant, size, className)} {...rest}>
-      {icon && <Icon name={icon} size={size === "sm" ? 16 : 18} />}
+      {icon && <Icon name={icon} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />}
       {children}
     </button>
   );
@@ -59,7 +61,7 @@ export function ButtonLink({
 }: Common & { href: string } & AnchorHTMLAttributes<HTMLAnchorElement>) {
   return (
     <Link href={href} className={buttonClass(variant, size, className)} {...rest}>
-      {icon && <Icon name={icon} size={size === "sm" ? 16 : 18} />}
+      {icon && <Icon name={icon} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />}
       {children}
     </Link>
   );

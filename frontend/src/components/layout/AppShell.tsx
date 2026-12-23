@@ -79,7 +79,7 @@ function Frame({ title, hideTitle, actions, fullBleed, rail, children }: AppShel
         </header>
         <OfflineBanner />
         {fullBleed ? (
-          <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
+          <main className="relative flex min-h-0 flex-1 flex-col">{children}</main>
         ) : (
           <main className="relative min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto max-w-7xl px-4 py-6">

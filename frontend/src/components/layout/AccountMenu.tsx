@@ -12,7 +12,7 @@ export default function AccountMenu() {
     <Menu
       label={`Account: ${user.email}`}
       trigger={user.email.charAt(0).toUpperCase()}
-      triggerClassName="w-9 h-9 rounded-full bg-ink text-on-ink font-bold text-small flex items-center justify-center"
+      triggerClassName="w-9 h-9 rounded-full bg-brand text-on-brand font-bold text-small flex items-center justify-center"
       header={
         <>
           <p className="text-caption font-bold text-ink truncate max-w-50">{user.email}</p>

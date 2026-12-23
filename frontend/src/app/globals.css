@@ -3,9 +3,11 @@
 /* Class-based dark mode: <html class="dark"> */
 @variant dark (&:where(.dark, .dark *));
 
-/* ── DocMind design tokens: "Show the receipts" ─────────────────────────────
-   Paper and ink, one highlighter that marks evidence and nothing else, green
-   and red only for a figure that matched or failed its check.
+/* ── DocMind design tokens ──────────────────────────────────────────────────
+   Ultramarine for the brand and every action, deep night blue for the hero and
+   the dark bands, cool mist for the page ground, and one highlighter yellow
+   that marks evidence and nothing else. Green and red only for a figure that
+   matched or failed its check.
 
    Plain @theme (not inline): utilities read these as CSS variables, so the
    .dark block below changes every token class at once.
@@ -21,28 +23,42 @@
   --color-black: #000000;
 
   /* surfaces */
-  --color-paper: #f6f7f4; /* the page ground: cool ledger grey */
+  --color-paper: #f4f6fb; /* the page ground: cool mist */
   --color-sheet: #ffffff; /* panels, dialogs, the document page */
-  --color-well: #eceeea; /* sunken areas, hover, skeletons */
+  --color-well: #e9edf6; /* sunken areas, hover, skeletons */
   /* text and lines */
-  --color-ink: #1c2a39; /* text and primary buttons: 13.6:1 on paper */
+  --color-ink: #121a33; /* text: 16:1 on paper */
   --color-on-ink: #ffffff; /* text on an ink fill */
-  --color-graphite: #56616d; /* secondary text, icons: 5.9:1 on paper */
-  --color-line: #7b858f; /* borders of controls: 3.5:1 on paper */
-  --color-rule: #d5dbd6; /* hairlines between data */
-  /* evidence: the one accent */
+  --color-graphite: #545e78; /* secondary text, icons: 6.2:1 on paper */
+  --color-line: #7a8299; /* borders of controls: 3.6:1 on paper */
+  --color-rule: #dce1ee; /* hairlines between data */
+  /* the brand: buttons, links, focus, the selected item */
+  --color-brand: #3b4bdb; /* 6.1:1 on paper, white text on it 6.6:1 */
+  --color-brand-strong: #2c39b8; /* pressed and hovered brand */
+  --color-brand-wash: #e8ebff; /* the selected row, a brand tint */
+  --color-on-brand: #ffffff;
+  /* night: the hero and the dark bands, in both themes */
+  --color-night: #0e1630;
+  --color-night-raised: #18224a; /* a panel on night */
+  --color-night-rule: #2a3564; /* lines on night */
+  --color-on-night: #eef0fa; /* text on night: 16:1 */
+  --color-on-night-muted: #aab2d3; /* secondary text on night: 8.6:1 */
+  --color-night-brand: #9aa6ff; /* links and accents on night: 7.6:1 */
+  /* evidence: the highlighter */
   --color-highlight: #f5c518; /* evidence marks and boxes, fill */
   --color-highlight-line: #8a6800; /* evidence box outline: 5.2:1 on a white page */
   --color-highlight-wash: #fcefb4; /* tint behind ink */
   /* checks */
-  --color-tick: #1f7a4d; /* a figure that matched its evidence */
-  --color-tick-wash: #e2f1e8;
+  --color-tick: #12734f; /* a figure that matched its evidence */
+  --color-tick-wash: #e0f3ea;
   --color-query: #b3261e; /* a failed check, a page that needs review, an error */
   --color-query-wash: #fbe7e4;
 
-  /* type: Atkinson Hyperlegible Next for what DocMind says, Source Serif 4 for
-     words quoted from a document, Noto Sans Ethiopic for Amharic in both */
+  /* type: Bricolage Grotesque for headings, Atkinson Hyperlegible Next for
+     what DocMind says, Source Serif 4 for words quoted from a document, Noto
+     Sans Ethiopic for Amharic in all three */
   --font-sans: var(--font-atkinson), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-atkinson), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-source-serif), var(--font-ethiopic), ui-serif, Georgia, serif;
   --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 
@@ -53,29 +69,51 @@
   --text-small--line-height: 1.5;
   --text-body: 1rem; /* 16 px */
   --text-body--line-height: 1.55;
+  --text-lead: 1.1875rem; /* 19 px, the paragraph under a page title */
+  --text-lead--line-height: 1.55;
   --text-title: 1.25rem; /* 20 px */
   --text-title--line-height: 1.35;
   --text-heading: 1.75rem; /* 28 px */
   --text-heading--line-height: 1.2;
   --text-display: 2.5rem; /* 40 px */
   --text-display--line-height: 1.1;
+  --text-hero: clamp(2.6rem, 2rem + 3.2vw, 4.75rem); /* 42 to 76 px, the landing headline */
+  --text-hero--line-height: 1.02;
 
   /* layout: the 4 px spacing grid is Tailwind's own (--spacing) */
   --container-reading: 50rem; /* the conversation column, 800 px */
   --container-prose: 68ch; /* answer text */
+  --container-page: 76rem; /* the public pages, 1216 px */
 
   --radius-*: initial;
   --radius-sm: 4px; /* inputs, chips, tags */
   --radius-md: 8px; /* panels, buttons */
-  --radius-full: 9999px; /* avatars and toggle tracks only */
+  --radius-lg: 14px; /* app windows and screenshots on the public pages */
+  --radius-xl: 24px; /* the bands that hold them */
+  --radius-full: 9999px; /* avatars, pills and toggle tracks */
 
   --shadow-*: initial;
-  --shadow-dialog: 0 12px 40px rgb(28 42 57 / 0.18); /* dialogs and menus only */
+  --shadow-dialog: 0 12px 40px rgb(14 22 48 / 0.18); /* dialogs and menus */
+  --shadow-lift: 0 1px 2px rgb(14 22 48 / 0.06), 0 10px 30px -12px rgb(14 22 48 / 0.18); /* screenshots on mist */
+  --shadow-window: 0 40px 90px -30px rgb(3 6 25 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.06); /* the app window on night */
 
   --default-transition-duration: 150ms;
   --animate-spin: spin 1s linear infinite;
   --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-draw: draw 200ms ease-out both;
+  --animate-sweep: draw 700ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  --animate-rise: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 
   @keyframes draw {
     from {
@@ -90,44 +128,63 @@
 /* ── Light theme, restated so a .light block inside a dark page (the design
    specimen) shows the light tokens; on <html> it changes nothing. */
 .light {
-  --color-paper: #f6f7f4;
+  --color-paper: #f4f6fb;
   --color-sheet: #ffffff;
-  --color-well: #eceeea;
-  --color-ink: #1c2a39;
+  --color-well: #e9edf6;
+  --color-ink: #121a33;
   --color-on-ink: #ffffff;
-  --color-graphite: #56616d;
-  --color-line: #7b858f;
-  --color-rule: #d5dbd6;
+  --color-graphite: #545e78;
+  --color-line: #7a8299;
+  --color-rule: #dce1ee;
+  --color-brand: #3b4bdb;
+  --color-brand-strong: #2c39b8;
+  --color-brand-wash: #e8ebff;
+  --color-on-brand: #ffffff;
   --color-highlight: #f5c518;
   --color-highlight-line: #8a6800;
   --color-highlight-wash: #fcefb4;
-  --color-tick: #1f7a4d;
-  --color-tick-wash: #e2f1e8;
+  --color-tick: #12734f;
+  --color-tick-wash: #e0f3ea;
   --color-query: #b3261e;
   --color-query-wash: #fbe7e4;
-  --shadow-dialog: 0 12px 40px rgb(28 42 57 / 0.18);
+  --shadow-dialog: 0 12px 40px rgb(14 22 48 / 0.18);
   color-scheme: light;
 }
 
-/* ── Dark theme: a reading room. Documents stay white paper; the frame darkens. */
+/* ── Dark theme: the night blue of the hero, everywhere. Documents stay white paper. */
 .dark {
-  --color-paper: #12171d;
-  --color-sheet: #1a2129;
-  --color-well: #232c36;
-  --color-ink: #e8ecef;
-  --color-on-ink: #12171d;
-  --color-graphite: #a3adb8;
-  --color-line: #6e7a86;
-  --color-rule: #2e3944;
+  --color-paper: #0b1124;
+  --color-sheet: #121a33;
+  --color-well: #1a2444;
+  --color-ink: #e9ecf8;
+  --color-on-ink: #0b1124;
+  --color-graphite: #a6aecb;
+  --color-line: #6a7496;
+  --color-rule: #253056;
+  --color-brand: #8a97ff; /* 6.8:1 on paper; dark text on it */
+  --color-brand-strong: #a7b1ff;
+  --color-brand-wash: #1f2858;
+  --color-on-brand: #0b1124;
+  --color-night: #070b1b;
+  --color-night-raised: #121a3b;
   --color-highlight: #ffd54a;
   --color-highlight-line: #ffd54a;
   --color-highlight-wash: #3d3410;
   --color-tick: #5cc795;
-  --color-tick-wash: #173026;
+  --color-tick-wash: #142f2a;
   --color-query: #f2857c;
   --color-query-wash: #3b2120;
   --shadow-dialog: 0 12px 40px rgb(0 0 0 / 0.5);
+  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.6);
   color-scheme: dark;
+}
+
+/* A night band (the hero, the results, the footer): its text and lines use the
+   night tokens, and the focus ring turns light so it shows on the dark blue. */
+.night {
+  --focus-ring: var(--color-on-night);
+  background-color: var(--color-night);
+  color: var(--color-on-night);
 }
 
 /* A document page stays white paper in both themes, so the evidence drawn on
@@ -156,6 +213,12 @@
     scrollbar-width: thin;
     scrollbar-color: var(--color-rule) transparent;
   }
+  /* page and section titles in the display face, set a little tight */
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
   /* figures line up in every table */
   table {
     font-variant-numeric: tabular-nums;
@@ -167,7 +230,7 @@
   /* a visible ring on every control reached by keyboard; a component that
      draws its own ring can still replace it with utilities */
   :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid var(--focus-ring, var(--color-brand));
     outline-offset: 2px;
   }
 }
@@ -179,6 +242,7 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

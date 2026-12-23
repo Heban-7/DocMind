@@ -155,7 +155,7 @@ function DocumentView({ docId }: { docId: string }) {
                 type="button"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className={`px-3 py-1.5 rounded-md text-small ${tab === t ? "bg-ink/8 text-ink font-bold" : "hover:bg-well "}`}
+                className={`px-3 py-1.5 rounded-md text-small ${tab === t ? "bg-brand-wash text-brand font-bold" : "hover:bg-well "}`}
               >
                 {t === "fields" ? "Fields" : "How each page was read"}
               </button>
@@ -184,7 +184,7 @@ function DocumentView({ docId }: { docId: string }) {
                   type="button"
                   onClick={start}
                   disabled={!schema || starting || running || doc?.status !== "indexed"}
-                  className="px-3 py-1.5 rounded-md bg-ink text-on-ink text-small font-bold disabled:opacity-40"
+                  className="px-3 py-1.5 rounded-md bg-brand text-on-brand text-small font-bold disabled:opacity-40"
                   title={doc?.status !== "indexed" ? "The document is still being read" : undefined}
                 >
                   {running ? "Reading the fields…" : sameSchema ? "Read again" : "Read the fields"}
@@ -271,7 +271,7 @@ function FieldsTable({
             {extraction.fields.map((f) => (
               <tr
                 key={f.field}
-                className={`border-b border-rule align-top ${selected === f.field ? "bg-ink/5" : ""}`}
+                className={`border-b border-rule align-top ${selected === f.field ? "bg-brand-wash" : ""}`}
               >
                 <td className="py-2 pr-2">
                   <button

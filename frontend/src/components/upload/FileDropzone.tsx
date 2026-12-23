@@ -61,7 +61,7 @@ export default function FileDropzone({ onUpload, uploadState, compact = false }:
         }}
         className={`w-full rounded-md border-2 border-dashed text-ink transition-colors disabled:cursor-progress disabled:opacity-60 ${
           compact ? "flex items-center gap-2 px-3 py-2 text-left" : "p-4 text-center"
-        } ${isDragging ? "border-ink bg-ink/8" : "border-line hover:border-ink hover:bg-well"}`}
+        } ${isDragging ? "border-brand bg-brand-wash" : "border-line hover:border-brand hover:bg-well"}`}
       >
         <Icon name="upload_file" size={compact ? 18 : 24} className={`text-graphite ${compact ? "" : "mx-auto mb-1"}`} />
         <span className={compact ? "min-w-0" : "block"}>

@@ -64,6 +64,8 @@ interface EvidenceBoxProps {
   label?: string;
   /** draw the highlighter across once, when the box first appears */
   draw?: boolean;
+  /** a slower sweep, after the delay in --draw-delay (the landing page's opening) */
+  slow?: boolean;
 }
 
 /**
@@ -71,7 +73,7 @@ interface EvidenceBoxProps {
  * cited figure. Lives inside a `.document-page`, which keeps the light-theme
  * evidence colours because the page itself is always white.
  */
-export function EvidenceBox({ style, n, tone = "primary", label, draw = false }: EvidenceBoxProps) {
+export function EvidenceBox({ style, n, tone = "primary", label, draw = false, slow = false }: EvidenceBoxProps) {
   // spans, so a box can sit inside a paragraph as well as over a page
   return (
     <span
@@ -84,7 +86,12 @@ export function EvidenceBox({ style, n, tone = "primary", label, draw = false }:
       }`}
     >
       {/* the highlighter fill, drawn across once (reduced motion: shown at once) */}
-      {tone === "primary" && <span className={`absolute inset-0 bg-highlight/30 ${draw ? "animate-draw" : ""}`} />}
+      {tone === "primary" && (
+        <span
+          className={`absolute inset-0 bg-highlight/30 ${draw ? (slow ? "animate-sweep" : "animate-draw") : ""}`}
+          style={slow ? { animationDelay: "var(--draw-delay, 0ms)" } : undefined}
+        />
+      )}
       {/* the number sits outside the box, to its right: figures in a table are
           right-aligned, so the space after a cell is the emptiest, and after a
           paragraph it is the page margin */}

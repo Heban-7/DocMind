@@ -77,7 +77,7 @@ export default function ProcessingProgressMessage({
           aria-valuenow={pct}
           className="mt-3 h-1.5 overflow-hidden rounded-full bg-well"
         >
-          <div className="h-full bg-ink transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
         </div>
       )}
 

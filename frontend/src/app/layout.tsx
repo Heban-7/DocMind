@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next, Noto_Sans_Ethiopic, Source_Serif_4 } from "next/font/google";
+import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next, Bricolage_Grotesque, Noto_Sans_Ethiopic, Source_Serif_4 } from "next/font/google";
 
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/context/AuthContext";
@@ -9,6 +9,8 @@ import "./globals.css";
 // Self-hosted by next/font: no request to Google from the browser, no layout shift.
 // Atkinson Hyperlegible keeps easily confused characters apart (0 and O, 1, l and I).
 const sans = Atkinson_Hyperlegible_Next({ subsets: ["latin", "latin-ext"], variable: "--font-atkinson", display: "swap" });
+// headings: a grotesque with some character, set tight at large sizes
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
 const mono = Atkinson_Hyperlegible_Mono({ subsets: ["latin"], variable: "--font-atkinson-mono", display: "swap", preload: false });
 // words quoted from a document
 const serif = Source_Serif_4({ subsets: ["latin", "latin-ext"], variable: "--font-source-serif", display: "swap", preload: false });
@@ -33,11 +35,6 @@ export const metadata: Metadata = {
     description,
   },
   twitter: { card: "summary_large_image" },
-  icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
-    apple: "/logo.jpg",
-  },
 };
 
 export default function RootLayout({
@@ -50,7 +47,7 @@ export default function RootLayout({
       lang="en"
       suppressHydrationWarning
       data-scroll-behavior="smooth"
-      className={`${sans.variable} ${mono.variable} ${serif.variable} ${ethiopic.variable} scroll-smooth`}
+      className={`${sans.variable} ${display.variable} ${mono.variable} ${serif.variable} ${ethiopic.variable} scroll-smooth`}
     >
       <head>
         <script

@@ -34,6 +34,8 @@ class TokenResponse(BaseModel):
 class UserProfile(BaseModel):
     id: str
     email: str
+    # the site's owner (DOCMIND_ADMIN_EMAILS): reads the contact page's messages
+    is_admin: bool = False
 
 
 class ChatRequest(BaseModel):

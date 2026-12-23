@@ -13,7 +13,7 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
 const VARIANTS = {
   quiet: "text-ink hover:bg-well",
   secondary: "text-ink bg-sheet border border-line hover:bg-well",
-  primary: "bg-ink text-on-ink hover:bg-ink/85",
+  primary: "bg-brand text-on-brand hover:bg-brand-strong",
 };
 
 /** A square button with only an icon: at least 32 px, so it is an easy target. */

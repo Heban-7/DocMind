@@ -40,7 +40,7 @@ function Meter({ label, spent, cap }: { label: string; spent: number; cap: numbe
         aria-valuemax={cap}
         aria-valuenow={spent}
       >
-        <div className={`h-full ${pct >= 90 ? "bg-query" : pct >= 70 ? "bg-query/70" : "bg-ink"}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full ${pct >= 90 ? "bg-query" : pct >= 70 ? "bg-query/70" : "bg-brand"}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -107,7 +107,7 @@ export default function UsagePage() {
                 <div className="flex items-end gap-1 h-40" aria-hidden="true">
                   {u.by_day.map((d) => (
                     <div key={d.day} className="flex-1 min-w-1.5 max-w-10 flex flex-col justify-end h-full group relative">
-                      <div className="bg-ink/80 rounded-t-sm" style={{ height: `${Math.max(2, (100 * d.cost_usd) / maxDay)}%` }} />
+                      <div className="bg-brand/80 rounded-t-sm" style={{ height: `${Math.max(2, (100 * d.cost_usd) / maxDay)}%` }} />
                       <span className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-1 text-caption whitespace-nowrap bg-ink text-on-ink px-1.5 py-0.5 rounded-sm">
                         {d.day}: {usd(d.cost_usd)}
                       </span>

@@ -138,7 +138,7 @@ export default function ChatInput({
             onClick={handleSubmit}
             disabled={isLoading || !text.trim()}
             aria-label={isLoading ? "Answering" : "Send"}
-            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-on-ink hover:bg-ink/85 disabled:opacity-40 sm:ml-0"
+            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-strong disabled:opacity-40 sm:ml-0"
           >
             <Icon name={isLoading ? "progress_activity" : "arrow_upward"} className={isLoading ? "animate-spin" : ""} />
           </button>

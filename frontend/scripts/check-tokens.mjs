@@ -8,13 +8,13 @@ import { join, relative } from "node:path";
 const root = new URL("../src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 
 const RULES = [
-  [/\b(?:bg|text|border|ring|stroke|fill|from|to|via|divide|outline|placeholder|decoration|shadow|accent|caret)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/, "Tailwind palette colour: use a token (ink, graphite, rule, line, paper, sheet, well, highlight, tick, query)"],
+  [/\b(?:bg|text|border|ring|stroke|fill|from|to|via|divide|outline|placeholder|decoration|shadow|accent|caret)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/, "Tailwind palette colour: use a token (ink, graphite, rule, line, paper, sheet, well, brand, night, highlight, tick, query)"],
   [/-\[#[0-9a-fA-F]{3,8}\]/, "hex colour in brackets: use a token"],
   [/-\[\d+(?:\.\d+)?px\]/, "pixel value in brackets: use the spacing scale or a token"],
-  [/\b(?:font-(?:display|headline-lg|headline-md|label-md|body-sm|body-md|body-lg|code)|text-(?:headline-lg|headline-md|body-lg|body-md|body-sm|label-md|code)|(?:bg|text|border|stroke|ring)-(?:primary|on-primary|surface[\w-]*|on-surface[\w-]*|outline[\w-]*|background|on-background|secondary[\w-]*|tertiary[\w-]*))\b/, "retired template token"],
-  [/\btext-(?:xs|sm|base|lg|xl|[2-9]xl)\b/, "size off the type scale: text-caption, -small, -body, -title, -heading or -display"],
-  [/\brounded-(?:xs|lg|xl|2xl|3xl)\b/, "radius off the scale: rounded-sm, -md or -full"],
-  [/\bshadow-(?:sm|md|lg|xl|2xl)\b/, "shadow: only shadow-dialog, on dialogs and menus"],
+  [/\b(?:font-(?:headline-lg|headline-md|label-md|body-sm|body-md|body-lg|code)|text-(?:headline-lg|headline-md|body-lg|body-md|body-sm|label-md|code)|(?:bg|text|border|stroke|ring)-(?:primary|on-primary|surface[\w-]*|on-surface[\w-]*|outline[\w-]*|background|on-background|secondary[\w-]*|tertiary[\w-]*))\b/, "retired template token"],
+  [/\btext-(?:xs|sm|base|lg|xl|[2-9]xl)\b/, "size off the type scale: text-caption, -small, -body, -lead, -title, -heading, -display or -hero"],
+  [/\brounded-(?:xs|2xl|3xl)\b/, "radius off the scale: rounded-sm, -md, -lg, -xl or -full"],
+  [/\bshadow-(?:sm|md|lg|xl|2xl)\b/, "shadow: shadow-dialog (dialogs, menus), shadow-lift or shadow-window (screenshots)"],
   [/\b(?:material-symbols-outlined|glass-card|glass-nav|fade-in|hero-float|bento-grid|feature-interactive|parallax-target)\b/, "retired template class"],
   [/\b(?:uppercase|tracking-wider|tracking-widest)\b/, "tracked capitals: use weight or colour for hierarchy"],
   [/(?<![\w-])-?(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap-x|gap-y|space-x|space-y)-(?:xs|sm|md|lg|xl|gutter|base)\b/, "retired spacing name: use the 4 px scale (1 = 4 px, 4 = 16 px, 6 = 24 px)"],

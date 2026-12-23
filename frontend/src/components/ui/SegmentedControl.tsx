@@ -53,7 +53,7 @@ export default function SegmentedControl<T extends string>({ label, options, val
             }}
             className={`inline-flex items-center gap-1.5 rounded-sm font-bold transition-colors ${
               size === "sm" ? "h-7 px-2.5 text-caption" : "h-8 px-3 text-small"
-            } ${on ? "bg-ink text-on-ink" : "text-graphite hover:text-ink hover:bg-well"}`}
+            } ${on ? "bg-brand text-on-brand" : "text-graphite hover:text-ink hover:bg-well"}`}
           >
             {o.icon && <Icon name={o.icon} size={size === "sm" ? 14 : 16} />}
             {o.label}

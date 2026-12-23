@@ -22,7 +22,10 @@ export default function Toast({ message, tone = "neutral", onDone, duration = 40
   }, [message, tone, duration, onDone]);
 
   return (
-    <div role={tone === "query" ? "alert" : "status"} className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex justify-end pointer-events-none">
+    <div
+      role={tone === "query" ? "alert" : "status"}
+      className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex justify-end pointer-events-none"
+    >
       {message && (
         <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-rule bg-sheet text-ink shadow-dialog px-4 py-3 text-small max-w-md">
           <Icon

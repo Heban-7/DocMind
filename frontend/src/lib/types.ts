@@ -20,6 +20,29 @@ export interface TokenResponse {
 export interface UserProfile {
   id: string;
   email: string;
+  /** the site's owner, who reads the contact page's messages */
+  is_admin?: boolean;
+}
+
+/** What a visitor sends from the contact page. `website` is the hidden field people leave empty. */
+export interface ContactMessageIn {
+  name: string;
+  email: string;
+  organisation: string;
+  topic: string;
+  message: string;
+  website: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  organisation: string;
+  topic: string;
+  message: string;
+  created_at: string;
+  read_at: string | null;
 }
 
 /* ─── API types ─── */
@@ -97,8 +120,6 @@ export interface ModelCatalog {
   typical_answer_tokens?: { input: number; output: number; model: string } | null;
   models: ModelInfo[];
 }
-
-
 
 /** A box on a PDF page in PDF points, origin at the BOTTOM-LEFT corner (PDF convention). */
 export interface PdfBox {
@@ -208,7 +229,6 @@ export interface DocumentInfo extends DocumentProgress {
 export interface DocumentListResponse {
   documents: DocumentInfo[];
 }
-
 
 /* ─── Frontend-only UI types ─── */
 
@@ -332,7 +352,18 @@ export interface UsageReport {
   questions: number;
   cost_per_question_usd: number | null;
   documents: { document_id: string; file_name: string; page_count: number; ingest_usd: number; fields_usd: number; calls: number }[];
-  latest: { created_at: string; purpose: string; provider: string; model: string; input_tokens: number; output_tokens: number; cost_usd: number; latency_ms: number; ok: boolean; error_kind: string | null }[];
+  latest: {
+    created_at: string;
+    purpose: string;
+    provider: string;
+    model: string;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    latency_ms: number;
+    ok: boolean;
+    error_kind: string | null;
+  }[];
 }
 
 export interface LedgerPage {

@@ -47,8 +47,8 @@ export default function ChatMessage({ message }: ChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end">
-        <div className="max-w-[80%] rounded-md rounded-tr-none border border-rule bg-well px-5 py-3">
-          <p className="whitespace-pre-wrap text-ink">{message.content}</p>
+        <div className="max-w-[80%] rounded-lg rounded-br-sm bg-brand px-5 py-3 text-on-brand">
+          <p className="whitespace-pre-wrap text-on-brand">{message.content}</p>
         </div>
       </div>
     );
@@ -64,7 +64,7 @@ export default function ChatMessage({ message }: ChatMessageProps) {
     <div className="flex flex-col items-start">
       <div className="w-full max-w-prose space-y-3">
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-sm bg-ink">
+          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand">
             <Icon name="auto_awesome" size={16} className="text-on-ink" />
           </span>
           <span className="text-small font-bold text-ink">DocMind</span>

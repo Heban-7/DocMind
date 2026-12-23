@@ -4,19 +4,19 @@ import Link from "next/link";
 import BrandIcon from "@/components/ui/BrandIcon";
 import Icon from "@/components/ui/Icon";
 
-const iconLink = "flex h-10 w-10 items-center justify-center rounded-full bg-well text-ink hover:bg-ink/10";
-const textLink = "text-small text-ink underline-offset-2 hover:underline";
+const iconLink = "flex h-10 w-10 items-center justify-center rounded-full bg-night-raised text-on-night hover:bg-night-rule";
+const textLink = "text-small text-on-night-muted underline-offset-4 hover:text-on-night hover:underline";
 
 export default function Footer() {
   return (
-    <footer className="relative z-10 w-full border-t border-rule bg-sheet px-6 py-12">
-      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+    <footer className="night relative z-10 w-full py-12">
+      <div className="mx-auto flex max-w-page flex-col items-start justify-between gap-8 px-4 sm:px-6 md:flex-row md:items-center">
         <div className="flex flex-col items-start">
           <div className="mb-2 flex items-center gap-2">
             <Image src="/logo.jpg" alt="" width={28} height={28} className="h-7 w-7 rounded-md object-cover" />
-            <span className="text-title font-bold text-ink">DocMind</span>
+            <span className="font-display text-title font-bold text-on-night">DocMind</span>
           </div>
-          <p className="text-small text-graphite">© 2026 Linnet AI Solutions. All rights reserved.</p>
+          <p className="text-small text-on-night-muted">© 2026 Linnet AI Solutions. All rights reserved.</p>
         </div>
 
         <ul className="flex items-center gap-3" aria-label="Contact">

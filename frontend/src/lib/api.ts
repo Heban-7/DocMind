@@ -19,6 +19,8 @@ import type {
   UsageReport,
   DocumentLedger,
   ProvenanceCitation,
+  ContactMessage,
+  ContactMessageIn,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -42,13 +44,10 @@ export function clearStoredToken(): void {
 
 /* ─── Auth-aware fetch wrapper ─── */
 
-async function authFetch(
-  url: string,
-  options: RequestInit = {}
-): Promise<Response> {
+async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> || {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
@@ -72,9 +71,7 @@ function parseApiError(data: ApiErrorBody, status: number, defaultMsg: string): 
   if (typeof data.detail === "string") return data.detail;
   if (Array.isArray(data.detail)) {
     return data.detail
-      .map((e: { msg?: string; message?: string } | string) =>
-        typeof e === "string" ? e : e.msg || e.message || JSON.stringify(e),
-      )
+      .map((e: { msg?: string; message?: string } | string) => (typeof e === "string" ? e : e.msg || e.message || JSON.stringify(e)))
       .join("; ");
   }
   if (data.detail && typeof data.detail === "object") {
@@ -121,6 +118,35 @@ export async function fetchMe(): Promise<UserProfile> {
     throw new Error(parseApiError(data, res.status, "Failed to fetch profile"));
   }
   return res.json();
+}
+
+/* ─── Contact ─── */
+
+/** Send a message from the contact page; anyone may, no account needed. */
+export async function sendContactMessage(message: ContactMessageIn): Promise<void> {
+  const res = await fetch(`${API_BASE}/contact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(message),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "The message was not sent"));
+  }
+}
+
+/** The contact page's messages, for the site's owner. */
+export async function fetchContactMessages(): Promise<ContactMessage[]> {
+  const res = await authFetch(`${API_BASE}/contact/messages`, { method: "GET", cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "Messages could not be loaded"));
+  }
+  return (await res.json()).messages;
+}
+
+export async function markContactMessageRead(id: string): Promise<void> {
+  await authFetch(`${API_BASE}/contact/messages/${encodeURIComponent(id)}/read`, { method: "POST" });
 }
 
 /* ─── Health ─── */
@@ -178,9 +204,7 @@ export async function fetchDocumentStatus(docId: string): Promise<DocumentInfo> 
 }
 
 /* ─── Chat ─── */
-export async function sendChatMessage(
-  payload: ChatRequest
-): Promise<ChatResponse> {
+export async function sendChatMessage(payload: ChatRequest): Promise<ChatResponse> {
   const res = await authFetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -215,7 +239,7 @@ export async function sendChatMessageStream(
   onDone: (done: StreamDone) => void,
   onError: (err: Error) => void,
   /** the step the answer is on: understand, retrieve, answer, check */
-  onStage?: (stage: string) => void
+  onStage?: (stage: string) => void,
 ): Promise<void> {
   try {
     const res = await authFetch(`${API_BASE}/chat/stream`, {
@@ -308,7 +332,6 @@ export async function fetchModels(): Promise<ModelCatalog> {
   }
   return res.json();
 }
-
 
 /* ─── History ─── */
 export async function fetchHistory(threadId: string): Promise<HistoryResponse> {

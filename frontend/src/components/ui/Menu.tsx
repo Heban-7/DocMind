@@ -10,6 +10,10 @@ export interface MenuItem {
   onSelect: () => void;
   /** "query" for a destructive item such as Sign out */
   tone?: "neutral" | "query";
+  /** a count shown at the end of the item, such as reports waiting for review */
+  badge?: string;
+  /** a line drawn above the item, to start a new group */
+  separated?: boolean;
 }
 
 interface MenuProps {
@@ -109,10 +113,11 @@ export default function Menu({ label, trigger, triggerClassName = "", header, it
               }}
               className={`w-full flex items-center gap-2 rounded-sm px-2.5 py-2 text-left text-small hover:bg-well focus:bg-well ${
                 item.tone === "query" ? "text-query" : "text-ink"
-              }`}
+              } ${item.separated ? "mt-1.5 border-t border-rule pt-2.5" : ""}`}
             >
               {item.icon && <Icon name={item.icon} size={18} />}
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              {item.badge && <span className="rounded-full bg-query-wash px-1.5 text-caption font-bold text-query">{item.badge}</span>}
             </button>
           ))}
         </div>

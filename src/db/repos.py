@@ -449,3 +449,48 @@ def list_threads(principal: Principal) -> list[ThreadRow]:
             (principal.user_id,),
         ).fetchall()
     return [_thread(r) for r in rows]
+
+
+# --- contact messages (no tenant: see migration 009) ---------------------------
+
+
+def save_contact_message(*, name: str, email: str, organisation: str, topic: str, message: str, sender_hash: str) -> str:
+    """Keep a message from the contact page; returns its id."""
+    mid = uuid4()
+    with app_tx() as conn:
+        conn.execute(
+            "INSERT INTO contact_messages (id, name, email, organisation, topic, message, sender_hash)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (mid, name, email, organisation, topic, message, sender_hash),
+        )
+    return str(mid)
+
+
+def recent_contact_count(sender_hash: str, *, minutes: int = 60) -> int:
+    """How many messages this sender sent in the last ``minutes``."""
+    with app_tx() as conn:
+        row = conn.execute(
+            "SELECT count(*) AS n FROM contact_messages WHERE sender_hash = %s AND created_at > now() - make_interval(mins => %s)",
+            (sender_hash, minutes),
+        ).fetchone()
+    return int(row["n"]) if row else 0
+
+
+def list_contact_messages(limit: int = 200) -> list[dict]:
+    """The newest messages first, for the site's owner."""
+    with app_tx() as conn:
+        rows = conn.execute(
+            "SELECT id, name, email, organisation, topic, message, created_at, read_at FROM contact_messages"
+            " ORDER BY created_at DESC LIMIT %s",
+            (limit,),
+        ).fetchall()
+    return [_stringify(r) for r in rows]
+
+
+def mark_contact_message_read(message_id: str) -> bool:
+    mid = as_uuid(message_id)
+    if mid is None:
+        return False
+    with app_tx() as conn:
+        cur = conn.execute("UPDATE contact_messages SET read_at = coalesce(read_at, now()) WHERE id = %s", (mid,))
+    return cur.rowcount > 0

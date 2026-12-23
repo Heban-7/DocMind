@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.api.auth_utils import create_access_token, hash_password, verify_password
 from src.api.dependencies import get_principal
+from src.api.routes.contact import is_admin
 from src.api.schemas import TokenResponse, UserLogin, UserProfile, UserRegister
 from src.db import repos
 from src.db.repos import Principal
@@ -60,4 +61,4 @@ def me(principal: Principal = Depends(get_principal)) -> UserProfile:
     user = repos.get_user(principal.user_id)
     if not user or user["tenant_id"] != principal.tenant_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
-    return UserProfile(id=user["id"], email=user["email"])
+    return UserProfile(id=user["id"], email=user["email"], is_admin=is_admin(user["email"]))

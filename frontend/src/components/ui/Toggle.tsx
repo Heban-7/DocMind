@@ -28,7 +28,7 @@ export default function Toggle({ label, description, checked, onChange, disabled
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
           compact ? "" : "mt-0.5"
-        } ${checked ? "bg-ink border-ink" : "bg-well border-line"}`}
+        } ${checked ? "bg-brand border-brand" : "bg-well border-line"}`}
       >
         <span
           aria-hidden="true"

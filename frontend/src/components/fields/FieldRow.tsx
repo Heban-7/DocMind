@@ -5,13 +5,27 @@ import { useState } from "react";
 import { reviewField } from "@/lib/api";
 import type { ExtractedField, FieldStatus } from "@/lib/types";
 
+/**
+ * The currency of a money field's unit as printed ("ETB thousands", "Birr'000",
+ * "In Bn. of Birr"): its value is already multiplied out, so the scale words
+ * would count it twice ("277,725,000 ETB thousands").
+ */
+function currencyOf(unit: string): string {
+  return unit
+    .replace(/'\s*0{3}|\b0{3}s?\b|\b(?:thousands?|millions?|billions?|mn|bn|in|of)\b\.?/gi, " ")
+    .replace(/[()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function formatValue(f: Pick<ExtractedField, "value" | "type" | "unit">): string {
   const v = f.value;
   if (v == null || v === "") return "—";
   if (Array.isArray(v)) return `${v.length} line${v.length === 1 ? "" : "s"}`;
   if (typeof v === "number") {
     const s = v.toLocaleString(undefined, { maximumFractionDigits: 2 });
-    return f.unit ? `${s} ${f.unit}` : s;
+    const unit = f.unit ? (f.type === "money" ? currencyOf(f.unit) : f.unit) : "";
+    return unit ? `${s} ${unit}` : s;
   }
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
@@ -69,7 +83,9 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
           if (draft.trim()) act("correct", draft.trim());
         }}
       >
-        <label className="sr-only" htmlFor={`fix-${field.field}`}>Correct value for {field.label || field.field}</label>
+        <label className="sr-only" htmlFor={`fix-${field.field}`}>
+          Correct value for {field.label || field.field}
+        </label>
         <input
           id={`fix-${field.field}`}
           autoFocus
@@ -84,13 +100,21 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
             }
           }}
         />
-        <button type="submit" disabled={busy || !draft.trim()} className="text-caption px-2 py-1 rounded-sm bg-ink text-on-ink disabled:opacity-40">
+        <button
+          type="submit"
+          disabled={busy || !draft.trim()}
+          className="text-caption px-2 py-1 rounded-sm bg-brand text-on-brand disabled:opacity-40"
+        >
           Save
         </button>
         <button type="button" onClick={() => setEditing(false)} className="text-caption px-2 py-1 rounded-sm hover:bg-well">
           Cancel
         </button>
-        {error && <span role="alert" className="text-caption text-query w-full">{error}</span>}
+        {error && (
+          <span role="alert" className="text-caption text-query w-full">
+            {error}
+          </span>
+        )}
       </form>
     );
   }
@@ -129,7 +153,11 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
       >
         Reject
       </button>
-      {error && <span role="alert" className="text-caption text-query w-full">{error}</span>}
+      {error && (
+        <span role="alert" className="text-caption text-query w-full">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

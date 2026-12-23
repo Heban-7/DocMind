@@ -1,4 +1,5 @@
-import MilestoneBars from "@/components/charts/MilestoneBars";
+import ProgressChart from "@/components/landing/ProgressChart";
+import PageHero from "@/components/layout/PageHero";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import data from "@/lib/benchmarks.json";
@@ -47,35 +48,29 @@ export default function BenchmarksPage() {
   const ms = data.milestones as Milestone[];
   const fields = data.fields as Record<string, unknown>[];
   return (
-    <div className="min-h-screen bg-paper text-ink transition-colors">
+    <div className="min-h-screen bg-paper text-ink">
       <Navbar />
-      <main className="pt-28 pb-16 px-4 md:px-8 max-w-6xl mx-auto min-h-screen">
-        <h1 className="text-heading font-bold mb-2">Benchmarks</h1>
-        <p className="text-graphite max-w-3xl mb-8">
-          Every milestone is scored on the same golden set: {data.golden_set.documents} documents ({data.golden_set.pages.toLocaleString()} pages) of
-          Ethiopian annual reports, audited statements, scans and Amharic forms, with {data.golden_set.questions} questions. Scores are deterministic:
-          no model judges an answer, so each pass or fail can be traced to a page. {data.golden_set.note}
-        </p>
-
+      <PageHero
+        title="Benchmarks"
+        lead={
+          <>
+            Every milestone is scored on the same {data.golden_set.questions} questions about {data.golden_set.documents} documents (
+            {data.golden_set.pages.toLocaleString()} pages) of Ethiopian annual reports, audited statements, scans and Amharic forms. No model judges
+            an answer, so every pass and fail can be traced to a page.
+          </>
+        }
+        aside={<ProgressChart />}
+      >
+        <p className="mt-4 max-w-2xl text-small text-on-night-muted">{data.golden_set.note}</p>
+      </PageHero>
+      <main className="mx-auto max-w-page px-4 py-16 sm:px-6">
         <section aria-labelledby="qa" className="mb-10">
-          <h2 id="qa" className="text-title font-bold mb-3">
+          <h2 id="qa" className="mb-4 font-display text-heading font-bold">
             Answers, milestone by milestone
           </h2>
-          <div className="mb-8">
-            <MilestoneBars
-              title="Questions answered right"
-              bars={ms
-                .filter((m) => typeof m.correct_pct === "number")
-                .map((m) => ({ milestone: m.milestone, change: m.change, value: m.correct_pct as number }))}
-            />
-            <p className="mt-2 max-w-3xl text-caption text-graphite">
-              M2 changed how pages are read and was scored on reading only; its numbers are in the table. Every number in the chart is in the table
-              too.
-            </p>
-          </div>
-          <div tabIndex={0} role="region" aria-labelledby="qa" className="overflow-x-auto rounded-md border border-rule">
+          <div tabIndex={0} role="region" aria-labelledby="qa" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
             <table className="w-full text-small">
-              <thead className="bg-paper">
+              <thead className="bg-well">
                 <tr>
                   <th scope="col" className="text-left p-3 font-semibold">
                     Measure
@@ -118,18 +113,18 @@ export default function BenchmarksPage() {
         </section>
 
         <section aria-labelledby="fields" className="mb-10">
-          <h2 id="fields" className="text-title font-bold mb-3">
+          <h2 id="fields" className="mb-4 font-display text-heading font-bold">
             Schema fields (M8)
           </h2>
           <div className="grid md:grid-cols-2 gap-4">
             {fields.map((f) => (
-              <div key={String(f.set)} className="rounded-md border border-rule p-4">
+              <div key={String(f.set)} className="rounded-lg border border-rule bg-sheet p-6">
                 <h3 className="font-bold mb-1">
                   <a href={REPO + String(f.report)} className="hover:text-ink">
                     {String(f.set)}
                   </a>
                 </h3>
-                <p className="text-heading font-bold tabular-nums">{pct(f.f1_pct)}</p>
+                <p className="font-display text-display font-bold tabular-nums text-brand">{pct(f.f1_pct)}</p>
                 <p className="text-small text-graphite mb-2">field F1 over {String(f.documents)} documents</p>
                 <ul className="text-small space-y-0.5">
                   <li>
@@ -150,12 +145,12 @@ export default function BenchmarksPage() {
 
         {data.models.length > 0 && (
           <section aria-labelledby="models" className="mb-10">
-            <h2 id="models" className="text-title font-bold mb-3">
+            <h2 id="models" className="mb-4 font-display text-heading font-bold">
               Answer models
             </h2>
-            <div tabIndex={0} role="region" aria-labelledby="models" className="overflow-x-auto rounded-md border border-rule">
+            <div tabIndex={0} role="region" aria-labelledby="models" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
               <table className="w-full text-small">
-                <thead className="bg-paper">
+                <thead className="bg-well">
                   <tr>
                     <th scope="col" className="text-left p-3 font-semibold">
                       Model
@@ -192,12 +187,12 @@ export default function BenchmarksPage() {
 
         {data.speed.length > 0 && (
           <section aria-labelledby="speed">
-            <h2 id="speed" className="text-title font-bold mb-3">
+            <h2 id="speed" className="mb-4 font-display text-heading font-bold">
               Reading speed on 2 CPU cores (M4)
             </h2>
-            <div tabIndex={0} role="region" aria-labelledby="speed" className="overflow-x-auto rounded-md border border-rule">
+            <div tabIndex={0} role="region" aria-labelledby="speed" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
               <table className="w-full text-small">
-                <thead className="bg-paper">
+                <thead className="bg-well">
                   <tr>
                     <th scope="col" className="text-left p-3 font-semibold">
                       Document

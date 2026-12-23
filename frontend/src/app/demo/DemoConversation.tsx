@@ -64,14 +64,14 @@ export default function DemoConversation() {
         <main id="main" className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-reading px-4 py-8 sm:px-6 sm:py-12">
             <header className="mb-8 max-w-prose">
-              <h1 className="mb-3 text-heading font-bold text-ink sm:text-display">See DocMind answer a report</h1>
-              <p className="text-ink">
+              <h1 className="mb-3 font-display text-heading font-bold text-ink sm:text-display">See DocMind answer a report</h1>
+              <p className="text-lead text-graphite">
                 These are real answers DocMind gave about a four-page annual report of a fictional company, saved on {demo.captured_at}. Open a
                 numbered mark to see the figure boxed on the page that prints it. No account needed.
               </p>
             </header>
 
-            <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-rule bg-sheet px-3 py-2">
+            <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rule bg-sheet px-4 py-3 shadow-lift">
               <Icon name="description" size={18} className="hidden text-graphite sm:block" />
               <span className="min-w-0 basis-full truncate text-small font-bold text-ink sm:flex-1 sm:basis-auto">
                 Abay Office Supplies PLC, annual report 2025
@@ -84,7 +84,7 @@ export default function DemoConversation() {
                 href={demo.document.url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-small font-bold text-ink underline underline-offset-2 hover:no-underline"
+                className="text-small font-bold text-brand underline underline-offset-2 hover:no-underline"
               >
                 Open the PDF
               </a>
@@ -112,9 +112,9 @@ export default function DemoConversation() {
                         <button
                           type="button"
                           onClick={() => setShown((s) => [...s, i])}
-                          className="flex w-full items-center gap-3 rounded-md border border-rule bg-sheet px-4 py-3 text-left text-ink hover:border-ink"
+                          className="flex w-full items-center gap-3 rounded-lg border border-rule bg-sheet px-4 py-3 text-left text-ink transition-colors hover:border-brand hover:bg-brand-wash"
                         >
-                          <Icon name="chat_bubble" size={18} className="shrink-0 text-graphite" />
+                          <Icon name="chat_bubble" size={18} className="shrink-0 text-brand" />
                           <span>{ANSWERS[i].question}</span>
                         </button>
                       </li>
@@ -122,8 +122,8 @@ export default function DemoConversation() {
                   </ul>
                 </>
               )}
-              <div className="rounded-md border border-rule bg-well p-4">
-                <h2 id={left.length ? undefined : "more-title"} className="mb-1 text-body font-bold text-ink">
+              <div className="rounded-xl bg-brand-wash p-6">
+                <h2 id={left.length ? undefined : "more-title"} className="mb-1 font-display text-title font-bold text-ink">
                   Ask your own questions about your own reports
                 </h2>
                 <p className="mb-3 text-small text-ink">
