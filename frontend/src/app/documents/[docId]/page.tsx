@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import DeleteReport from "@/components/documents/DeleteReport";
 import AppShell, { Card, ErrorNote } from "@/components/layout/AppShell";
 import { formatValue, ReviewActions, StatusChip } from "@/components/fields/FieldRow";
 import {
@@ -150,13 +151,14 @@ function DocumentView({ docId }: { docId: string }) {
       title={fileName}
       close={wayBack(docId, search)}
       actions={
-        <div className="flex items-center gap-2 text-small text-graphite">
-          {doc && (
+        doc && (
+          <div className="flex flex-wrap items-center gap-4 text-small text-graphite">
             <span role="status">
               {doc.page_count} pages · {doc.status === "indexed" ? "ready" : reading ? `${Math.round(100 * (doc.progress ?? 0))}% read` : "not read"}
             </span>
-          )}
-        </div>
+            <DeleteReport docId={docId} fileName={fileName} />
+          </div>
+        )
       }
     >
       <ErrorNote message={error ?? (doc?.status === "failed" ? `This report could not be read: ${doc.error || "unknown error"} Upload it again to retry.` : null)} />

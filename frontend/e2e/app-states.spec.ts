@@ -207,3 +207,40 @@ test("the same field of two schemas is reviewed separately", async ({ page }) =>
   await expect(page.getByText("1 value to check.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Confirm/ })).toHaveCount(1);
 });
+
+for (const size of [PHONE, WIDE]) {
+  test(`deleting a report asks first, then it is gone from the library at ${size.width} px`, async ({ page }) => {
+    await mockApi(page);
+    await signIn(page);
+    const state = { deleted: false, failing: true };
+    await page.route(`${API}/documents`, (route) => reply(route, { documents: state.deleted ? [] : [report] }));
+    await page.route(`${API}/threads`, (route) => reply(route, { threads: [] }));
+    await page.route(`${API}/documents/${DOC}`, (route) => {
+      if (route.request().method() !== "DELETE") return reply(route, report);
+      if (state.failing) return reply(route, { detail: "The database is not answering." }, 503);
+      state.deleted = true;
+      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+    });
+    await open(page, `/documents/${DOC}`, size);
+    await page.getByRole("button", { name: "Delete report" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete this report?" });
+    await expect(dialog).toContainText("sample-annual-report.pdf");
+    await page.screenshot({ path: `${SHOTS}/app-delete-report-${size.width}.png` });
+    expect(await violations(page)).toEqual([]);
+
+    // the safe choice comes first, and nothing is sent until the red one is pressed
+    await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Keep it" }).click();
+    await expect(dialog).toBeHidden();
+    expect(state.deleted).toBe(false);
+
+    await page.getByRole("button", { name: "Delete report" }).click();
+    await dialog.getByRole("button", { name: "Delete report" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("The database is not answering.");
+    state.failing = false;
+    await dialog.getByRole("button", { name: "Delete report" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole("link", { name: "sample-annual-report.pdf" })).toHaveCount(0);
+    if (size === WIDE) await expect(page.getByText("No reports yet")).toBeVisible();
+  });
+}

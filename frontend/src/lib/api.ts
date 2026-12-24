@@ -482,6 +482,15 @@ export async function downloadExport(schema: string, fmt: "csv" | "xlsx", docume
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Delete a report for good: its PDF, everything read from it and the chats about it. */
+export async function deleteDocument(docId: string): Promise<void> {
+  const res = await authFetch(`${API_BASE}/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+  // 404: it is already gone, for example deleted in another tab
+  if (res.ok || res.status === 404) return;
+  const data = await res.json().catch(() => null);
+  throw new ApiError(parseApiError(data, res.status, "The report could not be deleted"), res.status);
+}
+
 /* ─── Usage and the page ledger ─── */
 
 export async function fetchUsage(): Promise<UsageReport> {

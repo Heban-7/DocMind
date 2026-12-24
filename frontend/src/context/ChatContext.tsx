@@ -31,6 +31,8 @@ interface ChatContextType {
   /** a question answered here, without the server (for example: no document uploaded yet) */
   answerLocally: (threadId: string, question: string, answer: string, status?: string) => void;
   clearError: (threadId: string) => void;
+  /** drop the chats about a report that was deleted */
+  forget: (documentId: string) => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -150,9 +152,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const clearError = useCallback((threadId: string) => change(threadId, () => ({ error: null })), [change]);
 
+  const forget = useCallback(
+    (documentId: string) => setConversations((all) => Object.fromEntries(Object.entries(all).filter(([, c]) => c.documentId !== documentId))),
+    [],
+  );
+
   const value = useMemo(
-    () => ({ conversations, ask, open, answerLocally, clearError }),
-    [conversations, ask, open, answerLocally, clearError],
+    () => ({ conversations, ask, open, answerLocally, clearError, forget }),
+    [conversations, ask, open, answerLocally, clearError, forget],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
