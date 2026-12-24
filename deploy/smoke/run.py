@@ -126,6 +126,21 @@ def use_it() -> None:
     compose("up", "-d")
     wait_ready(300)
     print(f"ok    the server is ready over HTTPS after {time.monotonic() - started:.0f} s")
+    def rest(when):
+        print("AT REST", when)
+        for service in ("api", "worker", "db"):
+            print("  rest", service, compose("exec", "-T", service, "sh", "-c", "grep -E '^(anon|file|shmem) ' /sys/fs/cgroup/memory.stat | tr '\\n' ' '"))
+        import subprocess
+        print(subprocess.run(["free", "-m"], capture_output=True, text=True).stdout.replace("\n", "\nfree "))
+    time.sleep(45)
+    rest("after start")
+    who = {"email": "visitor@example.com", "password": secrets.token_urlsafe(12)}
+    call("POST", "/api/auth/register", body=who)
+    token = call("POST", "/api/auth/login", body=who)[2]["access_token"]
+    read_report(token, "report.pdf", SAMPLE.read_bytes())
+    time.sleep(20)
+    rest("after one report")
+    return
 
     _, headers, _ = call("GET", "/health", headers={"Origin": SITE})
     check("the website may call the API", headers.get("access-control-allow-origin") == SITE, dict(headers))
