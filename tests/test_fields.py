@@ -289,6 +289,9 @@ def test_the_right_form_is_suggested_for_a_document():
     assert suggest_schema(_report()) == "financial_statement_summary"
     page = _page(1, "INVOICE No 12", [["Description", "Amount"], ["Chairs", "100"]])
     assert suggest_schema(DocumentModel(doc_id="i", file_name="i.pdf", sha256="i", page_count=1, pages=[page])) == "invoice"
+    # an annual report is something this printer sells
+    page = _page(1, "Invoice", [["Description", "Amount"], ["5. Printing, annual report (copy)", "412.75"]])
+    assert suggest_schema(DocumentModel(doc_id="p", file_name="p.pdf", sha256="p", page_count=1, pages=[page])) == "invoice"
     page = _page(1, "Minutes of the board", [["Name", "Vote"], ["Abebe", "yes"]])
     assert suggest_schema(DocumentModel(doc_id="m", file_name="m.pdf", sha256="m", page_count=1, pages=[page])) is None
 

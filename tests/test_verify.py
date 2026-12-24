@@ -8,6 +8,7 @@ from src.query.evidence import EvidenceHit
 from src.query.verify import (
     claim_numbers,
     missing_scope_terms,
+    right_columns,
     scope_terms,
     split_sentences,
     undo_refusal,
@@ -161,3 +162,56 @@ def test_the_model_is_told_which_fiscal_year_a_column_is():
     notes = year_notes("How did premiums change from 2021/22 to 2022/23?", ["Premiums | Total 2023 = 2,010", "Total 2022 = 1,357"])
     assert len(notes) == 2 and "2023 in the evidence is the fiscal year 2022/23" in notes[1]
     assert year_notes("What was the profit in 2022/23?", ["Profit | 2022/23 = 5"]) == []
+
+
+INCOME = """Statement of profit or loss
+|  | 30 June 2023 ETB | 30 June 2022 ETB |
+| --- | --- | --- |
+| Profit before tax | 219,014,151 | 232,599,481 \\| |
+| Tax expense | (15,141,126) | 9,075,941 |
+| Net claims | 819,277,979 | 443,169,660 |"""
+
+
+def test_a_figure_from_the_wrong_years_column_is_put_right():
+    def said(question, answer, *more):
+        return right_columns(question, answer, [INCOME, *more])
+
+    q = "What was the profit before tax in 2022/23?"
+    wrong = "The profit before tax for the fiscal year 2022/23 was ETB 232,599,481 [E1]. This is for the year ended 30 June 2023 [E1]."
+    assert said(q, wrong) == wrong.replace("232,599,481", "219,014,151")
+    assert said(q, "It was ETB 232.6 million [E1].") == "It was ETB 219.0 million [E1]."
+    assert said("What was the tax expense in 2022/23?", "The tax expense was 9,075,941 [E1].") == "The tax expense was -15,141,126 [E1]."
+    # right as it is, the other year, a comparison, and a year the table does not have
+    for question, answer in [
+        (q, "The profit before tax was ETB 219,014,151 [E1]."),
+        ("What was the profit before tax in 2021/22?", "The profit before tax was ETB 232,599,481 [E1]."),
+        (q, "It was 219,014,151 [E1]. The profit before tax in 2021/22 was 232,599,481 [E1]."),
+        (q, "The profit before tax was 219,014,151, down from 232,599,481 [E1]."),
+        ("What was the profit before tax in 2034/35?", "The profit before tax was 232,599,481 [E1]."),
+    ]:
+        assert said(question, answer) == answer
+    # the report gives the figure for that year elsewhere, or the row is about something else
+    assert said(q, wrong, "Profit before tax for 2022/23 was restated to 232,599,481.") == wrong
+    assert said("How many shares were issued in 2022/23?", "There were 232,599,481 shares [E1].") == "There were 232,599,481 shares [E1]."
+
+
+def test_an_unreadable_cell_is_said_not_replaced_by_its_neighbour():
+    scan = "| Particulars | 2013/14 | 2014/15 |\n| --- | --- | --- |\n| Demand Deposit | 103,051.62 | [unreadable] |\n| Savings Deposit | 81,329.20 | 108,787.58 |"
+    q = "How much were the deposits by type in 2014/15?"
+    answer = "- Demand Deposit: ETB 103,051.62 million [E1]\n- Savings Deposit: ETB 108,787.58 million [E1]"
+    fixed = right_columns(q, answer, [scan])
+    assert fixed == "- Demand Deposit: (this figure could not be read on the page) [E1]\n- Savings Deposit: ETB 108,787.58 million [E1]"
+    assert any("[unreadable]" in n for n in year_notes(q, [scan]))
+
+
+def test_a_refusal_that_names_the_figure_before_quoting_it():
+    q = "What was the profit before tax in 2022/23?"
+    refusal = "Not found in the document: profit before tax for {}. It reports ETB 219,014,151 instead for the period ended June 30, 2023 [E1]."
+    assert undo_refusal(q, refusal.format("2022/23")) == (
+        "The document reports profit before tax for 2022/23: ETB 219,014,151 for the period ended June 30, 2023 [E1].")
+    assert undo_refusal("What was the profit before tax in 2034/35?", refusal.format("2034/35")) is None
+
+
+def test_a_name_with_an_apostrophe_is_the_name():
+    assert scope_terms("What was Ethiopian Re's own premium in 2022/23?") == ["2022", "ethiopian"]
+    assert missing_scope_terms("What were Ethio Telecom’s assets?", "ethio telecom total assets") == []

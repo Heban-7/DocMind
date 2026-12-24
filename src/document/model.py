@@ -12,6 +12,9 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 
+UNREADABLE = "[unreadable]"  # stands in a table cell whose figure a scan does not let us read
+
+
 class BBox(BaseModel):
     x0: float
     top: float

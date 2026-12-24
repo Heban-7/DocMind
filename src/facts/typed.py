@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from src.document.model import Block, BlockType, DocumentModel, Page, Table
 from src.facts.models import FactRecord
-from src.facts.numbers import Number, find_numbers, find_period, looks_like_year, parse_cell, scale_and_currency, states_percent
+from src.facts.numbers import PERIOD, Number, find_numbers, find_period, looks_like_year, parse_cell, scale_and_currency, states_percent
 
 _ALPHA = re.compile(r"[A-Za-z\u1200-\u137F]")
 _WS = re.compile(r"\s+")
@@ -141,6 +141,14 @@ def _cell_box(table: Table, row: int, col: int) -> list[float] | None:
     return None
 
 
+def _only_period(label: str) -> bool:
+    """Is a row headed by nothing but its period ("September- EFY 2017", "FY 2022/23")?"""
+    return bool(PERIOD.search(label)) and not re.search(r"[^\W\d_]{2,}", _PERIOD_WORDS.sub(" ", PERIOD.sub(" ", label)))
+
+
+_PERIOD_WORDS = re.compile(r"\b(?:FY|EFY|G\.?C|E\.?C|year|ended|ending|as at|june|july)\b", re.IGNORECASE)
+
+
 def _swallowed(text: str, n: Number) -> bool:
     """Is this an amount that ran into the label, not part of it ("Laptop, 14 inch, 16 GB RAM")?"""
     return bool(re.search(r",\d{3}|\d{4}", n.text)) or ("." in n.text and not _ALPHA.search(text[n.end :]))
@@ -196,6 +204,8 @@ def facts_from_table(
         table_percent = table_percent or previous.percent
     title = _clean(caption) or (previous.title if previous is not None and table.continued_from else "")
     label_col = _label_column(grid, n_header, table.n_cols)
+    above = _clean(_text_above(page, table, 1))
+    above = above if len(above) <= 200 else ""
 
     facts: list[FactRecord] = []
     group = ""
@@ -245,15 +255,22 @@ def facts_from_table(
             unit = "%" if percent else "" if plain else (n.currency or col_currency or currency)
             fact_scale = 1.0 if percent or plain else (col_scale if col_scale != 1.0 else scale)
             period = find_period(col_label) or find_period(label) or find_period(title)
+            metric = label or group or col_label or "value"
+            table_title = title
+            if _only_period(label) and _ALPHA.search(col_label):
+                # periods down the side: what is measured stands at the head of the column,
+                # and what the table is about often only in the line above it
+                metric, period = col_label, find_period(label)
+                table_title = title or above
             facts.append(
                 FactRecord(
                     doc_id=doc_id,
                     document_name=document_name,
-                    metric=label or group or col_label or "value",
+                    metric=metric,
                     row_label=label,
                     row_group=group,
                     column_label=col_label,
-                    table_title=title,
+                    table_title=table_title,
                     value=n.value,
                     value_text=n.text,
                     scale=fact_scale,

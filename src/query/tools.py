@@ -202,7 +202,8 @@ def _hit_from_computed(result, computed, index: int) -> EvidenceHit:
     anchor = inputs[-1] if inputs else (result.facts[0] if result.facts else None)
     if spec.op in CHANGE_OPS and len(inputs) == 2:
         a, b = inputs
-        what = f"{spec.op.replace('_', ' ')} of '{a.row_label or a.metric}' from {spec.periods[0]} ({_fact_text(a).split(' = ')[-1]}) to {spec.periods[1]} ({_fact_text(b).split(' = ')[-1]})"
+        where = f" ({a.table_title[:80]})" if a.table_title else ""
+        what = f"{spec.op.replace('_', ' ')} of '{a.metric or a.row_label}'{where} from {spec.periods[0]} ({_fact_text(a).split(' = ')[-1]}) to {spec.periods[1]} ({_fact_text(b).split(' = ')[-1]})"
     else:
         what = f"{computed.formula} of '{spec.metric}' over {len(inputs)} cell(s)"
     excerpt = f"COMPUTED BY THE DATABASE from the cited cells: {what} = {_format_value(computed.value, computed.unit)}"

@@ -12,7 +12,7 @@ from src.db.pool import tenant_tx
 from src.facts.query import FactQuery
 from src.facts.typed import facts_from_model
 from src.stores.pg import PgFactStore
-from tests.test_facts import _model, two_segment_model
+from tests.test_facts import _model, inflation_model, two_segment_model
 
 pytestmark = pytest.mark.usefixtures("pg")
 
@@ -89,3 +89,10 @@ def test_fiscal_years_and_like_columns_in_sql():
     )
     assert change.computed[0].value == pytest.approx(652_435_242)
     assert -15_202_692 not in [round(c.value) for c in change.computed]
+
+
+def test_periods_down_the_side_in_sql():
+    p, doc = _doc_with_facts(inflation_model())
+    q = FactQuery(op="difference", metric="food inflation", periods=["September EFY2017", "September EFY2018"])
+    out = PgFactStore(p.tenant_id).run_query(q, doc_id=doc)
+    assert out.computed[0].value == pytest.approx(-7.5) and out.facts[0].metric == "Food"

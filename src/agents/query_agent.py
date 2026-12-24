@@ -57,7 +57,7 @@ from src.models.query import QueryAnswer, ToolName, ToolTrace
 from src.query.evidence import EvidenceHit, ToolResult
 from src.query.provenance import assemble_provenance
 from src.query.tools import pageindex_navigate, semantic_search, structured_query
-from src.query.verify import CITE, NOT_FOUND, as_written, missing_scope_terms, undo_refusal, verify_answer, year_notes
+from src.query.verify import CITE, NOT_FOUND, as_written, missing_scope_terms, right_columns, undo_refusal, verify_answer, year_notes
 from src.retrieval.embeddings import EmbeddingClient
 from src.stores.base import Stores
 
@@ -557,6 +557,7 @@ class QueryAgent:
             draft = run.get("draft") or ""
             asked = question if mode == "audit" else (state.get("standalone") or question)
             draft = undo_refusal(asked, draft) or draft
+            draft = right_columns(asked, draft, [_evidence_text(h) for h in hits])
             titles = " ".join({h.document_name for h in hits if h.document_name})
             check = verify_answer(
                 draft,

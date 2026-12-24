@@ -161,8 +161,10 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
                     same_row or _norm(a.metric) == _norm(b.metric)
                 ):
                     pairs.append((sa + sb, a, b))
-        # the row whose own label is the metric first (as the SQL does)
-        pairs.sort(key=lambda t: (-word_similarity(spec.metric, t[1].row_label or ""), -t[0]))
+        # the row whose own label is the metric first, then two cells of one table (as the SQL does)
+        pairs.sort(key=lambda t: (
+            -word_similarity(spec.metric, t[1].row_label or ""), not (t[1].table_id and t[1].table_id == t[2].table_id), -t[0], -word_similarity(t[1].metric, spec.metric), t[1].page_number,
+        ))
         out = FactQueryResult(spec, [])
         for _, a, b in pairs[:3]:
             va, vb = a.absolute_value, b.absolute_value
@@ -180,7 +182,10 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
 
     if spec.periods:
         pool = [(s, f) for s, f in pool if any(period_matches(f, p) for p in spec.periods)]
-        pool.sort(key=lambda t: (-t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -t[1].confidence, t[1].page_number))
+        pool.sort(key=lambda t: (
+            -t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -word_similarity(t[1].metric, spec.metric),
+            -t[1].confidence, t[1].page_number,
+        ))
     if spec.op in COLUMN_OPS and pool:
         best = pool[0][1]
         column = [

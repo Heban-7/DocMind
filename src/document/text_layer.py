@@ -292,11 +292,26 @@ def blocks_from_lines(
 
 def text_in_box(words: list[Word], box: BBox, slack: float = 1.5) -> str | None:
     """Text-layer words whose centre lies in ``box``, in reading order."""
-    inside = [w for w in words if box.contains_point(w.cx, w.cy, slack)]
-    if not inside:
-        return None
-    lines = _y_lines(inside)
-    return " ".join(" ".join(w.text for w in ln) for ln in lines)
+    return join_words([w for w in words if box.contains_point(w.cx, w.cy, slack)]) or None
+
+
+def join_words(words: list[Word]) -> str:
+    """Words as text, line by line."""
+    return " ".join(" ".join(w.text for w in ln) for ln in _y_lines(words))
+
+
+def words_by_cell(words: list[Word], boxes: list[BBox | None], slack: float = 1.0) -> list[list[Word]]:
+    """Each word given to one box only: the smallest of those that hold its centre."""
+    out: list[list[Word]] = [[] for _ in boxes]
+    for w in words:
+        holding = [
+            (not b.contains_point(w.cx, w.cy, 0.0), b.width * b.height, i)
+            for i, b in enumerate(boxes)
+            if b is not None and b.contains_point(w.cx, w.cy, slack)
+        ]
+        if holding:
+            out[min(holding)[2]].append(w)
+    return out
 
 
 def looks_like_table_page(tl: TextLayerPage) -> bool:

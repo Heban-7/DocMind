@@ -23,7 +23,9 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
-from src.facts.numbers import PERIOD, Number, find_numbers, looks_like_year
+from src.document.model import UNREADABLE
+from src.facts.numbers import PERIOD, Number, find_numbers, looks_like_year, parse_cell
+from src.facts.query import column_kind
 from src.facts.typed import normalize_period, same_year_keys
 
 CITE = re.compile(r"\[E(\d{1,3})\]")
@@ -227,7 +229,7 @@ def scope_terms(question: str) -> list[str]:
     terms: list[str] = []
     for m in re.finditer(r"(?<!\d)(?:19|20)\d{2}(?!\d)", q):
         terms.append(m.group(0))
-    words = re.findall(r"[A-Za-z][A-Za-z'’\-]+", q)
+    words = [re.sub(r"['’]s?$", "", w) for w in re.findall(r"[A-Za-z][A-Za-z'’\-]+", q)]  # "Ethiopian Re's premium"
     for i, w in enumerate(words):
         if not w[0].isupper() or w.removesuffix("'s").removesuffix("’s").isupper():  # "CBE's" is an acronym too
             continue
@@ -294,6 +296,11 @@ def year_notes(question: str, evidence: list[str]) -> list[str]:
         name = f"{start}/{end[2:]}"
         if any(_printed(end, t) and name not in t for t in evidence):
             notes.append(f"A column or date headed {end} in the evidence is the fiscal year {name} (the year that ended in {end}).")
+    if any(UNREADABLE in t for t in evidence):
+        notes.append(
+            f"A cell marked {UNREADABLE} could not be read on the scan. Say so for that figure; "
+            "never give the figure of another column or row in its place."
+        )
     return notes
 
 
@@ -337,11 +344,135 @@ def undo_refusal(question: str, answer: str) -> str | None:
     plain, asked = strip_cites(what), without_source(question or "")
     if not any(not looks_like_year(n) for n in find_numbers(plain)):
         return None
-    said = _period_keys(plain)
-    if not all(k in said or said & set(same_year_keys(k)) for k in _period_keys(asked)) or not _asked_words(asked) <= _asked_words(plain):
+    if not all(_same_period(k, _period_keys(plain)) for k in _period_keys(asked)):
         return None
     what = re.sub(r",?\s*\binstead\b", "", what, flags=re.IGNORECASE)
-    return "The document reports " + re.sub(r"\s+([.,;])", r"\1", what)
+    what = re.sub(r"\s+([.,;])", r"\1", what)
+    if not _asked_words(plain) - {"birr", "instead"}:
+        # "...: profit before tax for 2022/23. It reports ETB 219,014,151 instead for ...": named before, not again
+        named = answer[: m.start()].strip()[len(NOT_FOUND):].strip(" :.")
+        if not _asked_words(asked) <= _asked_words(named):
+            return None
+        return f"The document reports {named}: {what}"
+    if not _asked_words(asked) <= _asked_words(plain):
+        return None
+    return "The document reports " + what
+
+
+def _same_period(key: str, among: set[str]) -> bool:
+    """Is a period (as ``normalize_period`` writes it) among others, in either notation of a fiscal year?"""
+    return key in among or bool(among & set(same_year_keys(key)))
+
+
+# --- a figure from another year's column ---------------------------------------------
+
+_OTHER_YEAR = re.compile(
+    r"\b(?:previous|prior|preceding|earlier|last year|year before|before (?:that|(?:19|20)\d)|compar\w+|from|than|both|versus|vs)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class _Row:
+    cells: list[str]
+    periods: list[set[str]]  # of each column's heading
+    kinds: list[frozenset[str]]  # what each column holds, without its period
+    words: set[str]  # of its label
+
+
+def _table_rows(text: str) -> list[_Row]:
+    """The rows of the Markdown tables in a passage, with what heads each column."""
+    out: list[_Row] = []
+    header: list[str] | None = None
+    for line in (text or "").splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip(" \\|") for c in re.split(r"(?<!\\)\|", s)[1:]]
+        if header is None:
+            header = cells
+            periods = [_period_keys(c) for c in cells]
+            kinds = [column_kind(c) for c in cells]
+        elif not re.fullmatch(r"[|\s:\-]+", s):
+            out.append(_Row(cells, periods, kinds, _asked_words(" ".join(c for c in cells if parse_cell(c) is None))))
+    return out
+
+
+def right_columns(question: str, answer: str, evidence: list[str]) -> str:
+    """Put right a figure that the answer took from another year's column of the same row.
+
+    The check of a number only asks if the page prints it. A model that is asked for 2022/23
+    and copies the 2021/22 cell next to it passes that check, so here the heading of the
+    cell's column is compared with the period asked for. When the cell of that period could
+    not be read, the answer says so instead.
+    """
+    rows = [r for t in evidence for r in _table_rows(t)]
+    if not rows:
+        return answer
+    from src.query.question import without_source
+
+    question_periods = _period_keys(without_source(question or ""))
+    out = answer
+    for sentence in split_sentences(answer):
+        body = strip_cites(sentence)
+        named = _period_keys(body) or question_periods
+        if not named or _OTHER_YEAR.search(body):
+            continue
+        asked = min(named, key=lambda k: ("/" not in k, k))
+        if not all(_same_period(k, {asked}) or _same_period(asked, {k}) for k in named):
+            continue  # two years in one sentence: no telling which figure belongs to which
+        fixed = sentence
+        for n in claim_numbers(sentence):
+            if len(re.sub(r"\D", "", n.text)) < 3:
+                continue
+            about = _asked_words(body) | _asked_words(question)
+            cell = _asked_cell(n, asked, [r for r in rows if r.words & about], evidence)
+            if cell is None:
+                continue
+            fixed = fixed.replace(n.text.strip(), _as_stated(n, *cell), 1)
+        if fixed != sentence:
+            out = out.replace(sentence, fixed, 1)
+    return out
+
+
+def _asked_cell(n: Number, asked: str, rows: list[_Row], evidence: list[str]) -> tuple[str, str] | None:
+    """(the cell ``n`` was copied from, the same row's cell for the asked period), if they differ."""
+    found: tuple[str, str] | None = None
+    for row in rows:
+        for j, cell in enumerate(row.cells):
+            if not cell or j >= len(row.periods) or parse_cell(cell) is None or not EvidenceNumbers(cell).holds(n):
+                continue
+            here = row.periods[j]
+            if not here or len(here) > 1 or _same_period(asked, here) or any(asked in k for k in here):
+                return None  # it does stand under the asked period, or nothing says which
+            for k, periods in enumerate(row.periods):
+                if k != j and k < len(row.cells) and len(periods) == 1 and _same_period(asked, periods) and row.kinds[k] == row.kinds[j]:
+                    found = found or (cell, row.cells[k])
+    if found is None or (found[1] != UNREADABLE and parse_cell(found[1]) is None):
+        return None
+    # the same figure may be given for the asked period elsewhere: in words or as a looked-up cell
+    for text in evidence:
+        for line in text.splitlines():
+            periods = _period_keys(line)
+            if not line.strip().startswith("|") and (not periods or _same_period(asked, periods)) and EvidenceNumbers(line).holds(n):
+                return None
+    return found
+
+
+def _as_stated(n: Number, wrong: str, right: str) -> str:
+    """The asked cell's figure, written the way the answer wrote the wrong one ("ETB 232.6 million")."""
+    if right == UNREADABLE:
+        return "(this figure could not be read on the page)"
+    a, b = parse_cell(wrong), parse_cell(right)
+    printed = re.search(r"\d[\d,]*(?:\.\d+)?", n.text)
+    if abs(abs(n.value) - abs(a.value)) <= 1e-9 * max(1.0, abs(a.value)) or not a.value or printed is None:
+        figure = re.search(r"\d[\d,]*(?:\.\d+)?", b.text).group(0)
+    else:  # rounded or in another scale
+        figure = f"{abs(b.value) * abs(n.value / a.value):,.{_decimals(n)}f}"
+    text = n.text[: printed.start()] + figure + n.text[printed.end():] if printed else figure
+    text = text.replace("(", "").replace(")", "").replace("-", "").strip()
+    return re.sub(r"(?=\d)", "-", text, count=1) if b.value < 0 else text
 
 
 # --- the check ---------------------------------------------------------------------

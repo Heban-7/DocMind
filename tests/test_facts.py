@@ -281,3 +281,33 @@ def test_a_size_in_a_product_name_is_not_a_value():
     assert {(f.row_label, f.value) for f in facts} == {
         ("Laptop, 14 inch, 16 GB RAM", 2), ("Laptop, 14 inch, 16 GB RAM", 137_000),
         ("Provision for unearned premium", 260_239_974), ("Provision for unearned premium", 2_823_930)}
+
+
+def inflation_model() -> DocumentModel:
+    """Periods down the side, and a second table that prints the same columns as a moving average."""
+
+    def page(number, title, rows):
+        cells = [_cell(r, c, t, header=(r == 0)) for r, row in enumerate(rows) for c, t in enumerate(row)]
+        table = Table(table_id=f"p{number}-t0", n_rows=len(rows), n_cols=4, cells=cells)
+        blocks = [Block(block_id=f"p{number}-b0", type=BlockType.TEXT, text=title),
+                  Block(block_id=f"p{number}-b1", type=BlockType.TABLE, text=table.table_id)]
+        return Page(number=number, width=600, height=800, tables=[table], blocks=blocks, quality=PageQuality(engine="docling", confidence=0.9))
+
+    head = ["", "General", "Food", "Non-Food"]
+    pages = [
+        page(1, "Year-on-year inflation rate (%)", [
+            head, ["September- EFY 2017", "17.5", "19.6", "14.4"], ["August- EFY 2018", "13.6", "12.8", "14.7"], ["September- EFY 2018", "13.2", "12.1", "14.7"]]),
+        page(2, "12-month moving average inflation (%)", [
+            head, ["September- EFY 2017", "24.0", "26.1", "20.6"], ["September- EFY 2018", "14.6", "14.4", "14.8"]]),
+    ]
+    return DocumentModel(doc_id="d", file_name="cpi.pdf", sha256="s", page_count=2, pages=pages)
+
+
+def test_a_change_between_two_rows_of_a_table_with_periods_down_the_side():
+    store = MemoryFactStore()
+    store.replace_doc_facts("d", facts_from_model(inflation_model(), doc_id="d"))
+    q = FactQuery(op="difference", metric="food inflation", periods=["September EFY2017", "September EFY2018"])
+    out = store.run_query(q, doc_id="d")
+    assert out.computed[0].value == pytest.approx(-7.5) and out.facts[0].metric == "Food"
+    looked = store.run_query(FactQuery(op="lookup", metric="food inflation", periods=["August EFY2018"]), doc_id="d")
+    assert 12.8 in [f.value for f in looked.facts]

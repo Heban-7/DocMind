@@ -312,8 +312,9 @@ def _unread_note(tenant_id: str, document_id: str | None) -> str:
     doc = repos.get_document(tenant_id, document_id) if document_id else None
     if doc is None or doc.status not in ("queued", "processing"):
         return ""
+    so_far = f"{doc.pages_read} of {doc.page_count} pages read in full" if doc.pages_read else "only a first look so far"
     return (
-        f"DocMind is still reading this report ({doc.pages_read} of {doc.page_count} pages so far), "
+        f"DocMind is still reading this report ({so_far}), "
         "so the answer may be on a page it has not read yet. Ask again when the report is ready."
     )
 

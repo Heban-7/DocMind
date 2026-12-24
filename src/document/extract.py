@@ -31,15 +31,17 @@ import pdfplumber
 
 from src.document import docling_engine
 from src.document.model import BBox, Block, BlockType, DocumentModel, Page, PageQuality, Table
-from src.document.repair import drop_false_minus, figure_reader, recover_labels, second_look
+from src.document.repair import drop_false_minus, figure_reader, recover_labels, second_look, split_run_together
 from src.document.text_layer import (
     TextLayerPage,
     analyse_page,
     blocks_from_lines,
     garbled_ratio,
+    join_words,
     looks_like_table_page,
     script_of,
     text_in_box,
+    words_by_cell,
 )
 
 logger = logging.getLogger("docmind.document")
@@ -107,14 +109,22 @@ def _reread(block: Block, tl: TextLayerPage | None) -> Block | None:
 
 
 def _reread_table(table: Table, tl: TextLayerPage | None) -> tuple[Table, float]:
-    """Replace cell text with the PDF's own words; return the share replaced."""
+    """Replace cell text with the PDF's own words; return the share replaced.
+
+    The engine's cell boxes may overlap (one drawn over three columns): a word
+    belongs to the smallest cell that holds it, and to no other.
+    """
     if tl is None:
         return table, 0.0
+    words = words_by_cell(tl.words, [c.bbox for c in table.cells])
     replaced = 0
     cells = []
-    for c in table.cells:
+    for i, c in enumerate(table.cells):
         if c.bbox is not None:
-            text = text_in_box(tl.words, c.bbox, slack=1.0)
+            text = join_words(words[i])
+            if not text and text_in_box(tl.words, c.bbox, slack=0.0):  # all of it is in smaller cells
+                cells.append(c.model_copy(update={"text": ""}))
+                continue
             if text:
                 cells.append(c.model_copy(update={"text": text, "text_source": "text_layer"}))
                 replaced += 1
@@ -409,6 +419,7 @@ def extract_document(
                 reread_share = []
                 for t in dp.tables:
                     t2, share = _reread_table(t, tl)
+                    t2 = split_run_together(t2, tl)
                     t2, blocks = recover_labels(t2, blocks, tl)
                     tables.append(t2)
                     reread_share.append(share)

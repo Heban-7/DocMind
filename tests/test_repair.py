@@ -7,7 +7,14 @@ import shutil
 import pytest
 
 from src.document.model import BBox, Block, BlockType, DocumentModel, Page, PageQuality, Table, TableCell
-from src.document.repair import UNREADABLE, drop_false_minus, figure_reader, recover_labels, second_look
+from src.document.repair import (
+    UNREADABLE,
+    drop_false_minus,
+    figure_reader,
+    recover_labels,
+    second_look,
+    split_run_together,
+)
 from src.document.text_layer import TextLayerPage, Word
 from src.facts.typed import facts_from_model
 
@@ -113,6 +120,58 @@ def test_a_point_read_for_a_comma_is_put_right():
     assert [r[1] for r in tables[0].grid()][1:] == ["(3,933,382,961)", "6,906,264,606", "4.8", "1,234.50"]
 
 
+def test_words_in_a_column_of_figures_stay():
+    page = _scan(["1. Chairs", "", "", ""], [
+        ["Customer", "Qty", "Unit Price (ETB)", "Amount (ETB)"],  # the real heading, read as a row
+        ["2. Chairs", "2", "8,750.00", "17,500.00"],
+        ["3. Lamps", "1", "950.00", "950.00"],
+        ["", "", "Sub-total", "18,450.00"],
+        ["", "", "Tax", "2,767.50"],
+        ["Balance", "", "Balance carried forward", "8 (d)"],
+    ])
+    tables, looked = second_look(page.tables, lambda boxes: [None] * len(boxes))
+    assert tables[0].grid() == page.tables[0].grid() and not looked.get("figures_unreadable")
+
+
+def test_a_space_after_the_comma_is_closed_without_reading_again():
+    page = _scan(["", "2015"], [["Deposits", "2,578, 186,630"], ["Loans", "10,539, 959,203"], ["Total", "13,118,145,833"]])
+    tables, _ = second_look(page.tables, lambda boxes: pytest.fail("nothing to look at"))
+    assert [r[1] for r in tables[0].grid()][1:3] == ["2,578,186,630", "10,539,959,203"]
+
+
+def test_a_figure_without_its_commas_is_read_again():
+    page = _scan(["Mn Birr", "2013/14"], [
+        ["Income", "17,797"], ["Interest", "1997"], ["Assets", "244,128"], ["Loans", "200,980"], ["Profit", "127703"]])
+    tables, looked = second_look(page.tables, lambda boxes: ["11,997", None])
+    assert [r[1] for r in tables[0].grid()][1:] == ["17,797", "11,997", "244,128", "200,980", UNREADABLE]
+    years = _scan(["Founded", "Year"], [["Bank A", "1994"], ["Bank B", "1997"], ["Bank C", "2008"]])
+    assert second_look(years.tables, lambda boxes: pytest.fail("years have no commas")) == (years.tables, {})
+
+
+def test_the_second_look_reaches_to_the_next_column():
+    page = _scan(["Particulars", "2014", "2015"], [["Cash", "i", "12"], ["Loans", "15", "18"], ["Total", "16", "19"]])
+    boxes = []
+    second_look(page.tables, lambda b: boxes.extend(b) or [None])
+    assert boxes[0].x0 <= 100 - 25 or boxes[0].x0 >= 44  # from beside the label ...
+    assert 165 <= boxes[0].x1 < 200  # ... to just before the next column
+
+
+def test_figures_run_together_go_back_to_their_columns():
+    rows = [["1,200", "3,400,000"], ["55", "18,000"], ["7,100", "920,500"], ["", "3,896,676 1,685,836,104"]]
+    cells, words = [], []
+    for r, row in enumerate(rows):
+        for c, text in enumerate(row):
+            for i, part in enumerate(text.split()):
+                right = 200 + 100 * (c if len(text.split()) == 1 else i)
+                words.append(Word(part, right - 5 * len(part), 16 * r, right, 16 * r + 8, 8.0, False))
+            if text:
+                x0 = 210 if c and len(text) < 12 else 110
+                cells.append(TableCell(row=r, col=c, text=text, bbox=BBox(x0=x0, top=16 * r, x1=200 + 100 * c, bottom=16 * r + 8)))
+    table = Table(table_id="p1-t0", n_rows=4, n_cols=2, cells=cells)
+    tl = TextLayerPage(words=words, lines=[], char_count=99, body_size=8.0, checks={})
+    assert split_run_together(table, tl).grid()[3] == ["3,896,676", "1,685,836,104"]
+
+
 def test_an_invented_minus_goes_when_the_amount_stands_without_it_elsewhere():
     highlights = _scan(["Mn Birr", "2013/14"], [["Net profit", "- 6,890"], ["Loss abroad", "- 1,250"], ["Growth", "- 27"], ["Fees", "- 3,333"]])
     statement = _scan(["Birr", "2014"], [["Profit for the year", "6,889,699,330"], ["Loss abroad", "(1,250,300,111)"]], number=2)
@@ -136,6 +195,23 @@ def test_light_figures_on_a_coloured_scan_are_read(tmp_path):
     boxes.append(BBox(x0=250, top=30, x1=300, bottom=42))  # nothing is printed here
     picture.save(tmp_path / "scan.pdf", "PDF", resolution=200)
     assert figure_reader(tmp_path / "scan.pdf", 1)(boxes) == ["108,787.58", "(4,884)", None]
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="needs Tesseract")
+def test_a_figure_cut_by_the_box_is_not_accepted(tmp_path):
+    """Half a figure that ends after a group of three looks like a whole one."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    k = 200 / 72
+    picture = Image.new("RGB", (int(400 * k), int(80 * k)), "white")
+    draw = ImageDraw.Draw(picture)
+    font = ImageFont.load_default(26)
+    draw.text((60 * k, 30 * k), "78,802,498,176", font=font, fill="black")
+    whole = draw.textbbox((60 * k, 30 * k), "78,802,498,176", font=font)
+    cut = draw.textbbox((60 * k, 30 * k), "78,802,498", font=font)
+    picture.save(tmp_path / "scan.pdf", "PDF", resolution=200)
+    boxes = [BBox(x0=b[0] / k, top=b[1] / k, x1=b[2] / k, bottom=b[3] / k) for b in (whole, cut)]
+    assert figure_reader(tmp_path / "scan.pdf", 1)(boxes) == ["78,802,498,176", None]
 
 
 def test_an_unreadable_figure_never_becomes_a_fact():

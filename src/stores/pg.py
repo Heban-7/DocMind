@@ -383,7 +383,10 @@ class PgFactStore(_TenantBound):
                      -- the row whose own label is the metric first: a table title can make
                      -- every row of a statement look equally similar to "profit before tax"
                      ORDER BY word_similarity(%(m)s, lower(coalesce(a.row_label, ''))) DESC,
-                              a.ws + b.ws DESC, a.confidence + b.confidence DESC
+                              (a.table_id <> '' AND a.table_id = b.table_id) DESC,
+                              a.ws + b.ws DESC,
+                              -- "Food" before "Non-Food" for "food inflation"
+                              word_similarity(lower(a.metric), %(m)s) DESC, a.confidence + b.confidence DESC, a.page_number
                      LIMIT 40
                     """,
                     params,
@@ -416,7 +419,7 @@ class PgFactStore(_TenantBound):
             params["limit"] = spec.limit
             ranked = conn.execute(
                 f"WITH c AS ({candidates}) SELECT * FROM c {where}"
-                f" ORDER BY ws DESC, {asked_first}confidence DESC, page_number LIMIT %(limit)s",
+                f" ORDER BY ws DESC, {asked_first}word_similarity(lower(metric), %(m)s) DESC, confidence DESC, page_number LIMIT %(limit)s",
                 params,
             ).fetchall()
             facts = [_fact_from_row(r) for r in ranked]

@@ -222,7 +222,7 @@ PERIOD = re.compile(
     |\bFY\s*(?:19|20)?\d{2}\b
     |\b(?:19|20)\d{2}\s*(?:E\.?\s?C\.?|EFY)\b
     |\b(?:EFY|E\.C\.)\s*(?:19|20)\d{2}\b
-    |\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:EFY\s*)?(?:19|20)\d{2}\b
+    |\b(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\s*[-–,.]\s*|\s+)(?:EFY\s*)?(?:19|20)\d{2}\b
     |\b(?:19|20)\d{2}\b""",
     re.IGNORECASE | re.VERBOSE,
 )

@@ -160,8 +160,15 @@ def suggest_schema(model: DocumentModel, schemas: list[Schema] | None = None, *,
         from src.schemas.schema import all_schemas
 
         schemas = list(all_schemas().values())
-    text = " " + V.norm_text(" ".join(page_text(p) for p in model.pages[:first_pages])) + " "
-    found = {s.name: sum(1 for d in s.detect if f" {V.norm_text(d)} " in text) for s in schemas}
+    pages = model.pages[:first_pages]
+    text = " " + V.norm_text(" ".join(page_text(p) for p in pages)) + " "
+    # a line of its own ("Invoice", "Annual Report 2022/23") says what the document is;
+    # the same words in a table may be something it sells ("Printing, annual report")
+    lines = [f" {V.norm_text(b.text)} " for p in pages for b in p.blocks if len(b.text.split()) <= 8]
+    found = {
+        s.name: sum((f" {d} " in text) + 2 * any(f" {d} " in ln for ln in lines) for d in map(V.norm_text, s.detect))
+        for s in schemas
+    }
     best = sorted(found.items(), key=lambda kv: -kv[1])
     if not best or best[0][1] == 0 or (len(best) > 1 and best[0][1] == best[1][1]):
         return None
@@ -939,6 +946,9 @@ def _item(schema: Schema, raw: dict, page: int, refs: dict[str, Ref], taken: set
         for col, i in spec.item.items():
             if i.type == "text" and words and not V.same_text(str(raw.get(col) or ""), words):
                 raw[col] = words
+    for col, i in spec.item.items():
+        if i.type == "text" and raw.get(col):  # "8. Installation service": the line's number is not its name
+            raw[col] = re.sub(r"^\s*\d{1,3}[.)]\s+(?=\D)", "", str(raw[col]))
     out: dict[str, Any] = {"page": page, "ref": clean_ref(raw.get("ref")), "grounded": True}
     for col, item_spec in spec.item.items():
         printed = raw.get(col)
