@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+From the folder above this one, `uv run python run_dev.py` starts the database, the API and this website together. The website alone:
 
 ```bash
 npm run dev
@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The fonts (Wix Madefor Display and Text) are loaded with [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) in `src/app/layout.tsx`; the colours and shapes of every page are the tokens in `src/app/globals.css`.
 
 ## Learn More
 

@@ -6,9 +6,8 @@ import remarkGfm from "remark-gfm";
 import { useEvidence } from "./EvidenceView";
 import ProvenanceBadge from "./ProvenanceBadge";
 import { EvidenceMark } from "@/components/ui/Evidence";
-import Icon from "@/components/ui/Icon";
 import IconButton from "@/components/ui/IconButton";
-import type { AnswerUsage, ChatMessageUI, ProvenanceCitation } from "@/lib/types";
+import type { ChatMessageUI, ProvenanceCitation } from "@/lib/types";
 
 interface ChatMessageProps {
   message: ChatMessageUI;
@@ -47,9 +46,7 @@ export default function ChatMessage({ message }: ChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end">
-        <div className="max-w-[80%] rounded-lg rounded-br-sm bg-brand px-5 py-3 text-on-brand">
-          <p className="whitespace-pre-wrap text-on-brand">{message.content}</p>
-        </div>
+        <p className="bubble whitespace-pre-wrap">{message.content}</p>
       </div>
     );
   }
@@ -58,25 +55,19 @@ export default function ChatMessage({ message }: ChatMessageProps) {
   const answered = message.status !== "not_found" && message.status !== "no_document";
   // while the answer streams it is plain text; the checked answer brings its marks
   const text = !answered || message.stage ? message.content : withMarks(message.marked || pageMarks(message.content, cites));
-  const checking = !!message.content && message.stage === "check";
+  const working = !message.content || !!message.stage;
 
   return (
     <div className="flex flex-col items-start">
       <div className="w-full max-w-prose space-y-3">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand">
-            <Icon name="auto_awesome" size={16} className="text-on-ink" />
-          </span>
-          <span className="text-small font-bold text-ink">DocMind</span>
-        </div>
+        {/* blue and beating while the answer is on its way, gold once it is here */}
+        <p className="flex items-center gap-2.5 text-small text-graphite">
+          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${working ? "animate-beat bg-line" : "bg-action"}`} />
+          {working ? `${STAGE_WORDS[message.stage || ""] || "Starting"}…` : "DocMind"}
+        </p>
 
-        <div className="space-y-3 text-ink">
-          {!message.content ? (
-            <p className="flex items-center gap-2 py-1 text-small text-graphite">
-              <Icon name="progress_activity" size={16} className="animate-spin" />
-              {STAGE_WORDS[message.stage || ""] || "Starting"}…
-            </p>
-          ) : (
+        <div className="space-y-4 text-ink">
+          {message.content && (
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -112,9 +103,9 @@ export default function ChatMessage({ message }: ChatMessageProps) {
                     </a>
                   );
                 },
-                p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
-                ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>,
-                ol: ({ children }) => <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>,
+                p: ({ children }) => <p className="mb-4 font-display text-lead font-medium last:mb-0">{children}</p>,
+                ul: ({ children }) => <ul className="my-3 list-disc space-y-1.5 pl-6 font-display text-lead">{children}</ul>,
+                ol: ({ children }) => <ol className="my-3 list-decimal space-y-1.5 pl-6 font-display text-lead">{children}</ol>,
                 h1: ({ children }) => <h3 className="my-3 text-title font-bold">{children}</h3>,
                 h2: ({ children }) => <h3 className="my-2 text-body font-bold">{children}</h3>,
                 h3: ({ children }) => <h4 className="my-1 text-body font-bold">{children}</h4>,
@@ -137,13 +128,6 @@ export default function ChatMessage({ message }: ChatMessageProps) {
             </ReactMarkdown>
           )}
 
-          {checking && (
-            <p className="flex items-center gap-2 text-caption text-graphite">
-              <Icon name="progress_activity" size={14} className="animate-spin" />
-              {STAGE_WORDS.check}…
-            </p>
-          )}
-
           {cites.length > 0 && (
             <ol aria-label="Evidence" className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
               {cites.map((citation, i) => (
@@ -155,87 +139,16 @@ export default function ChatMessage({ message }: ChatMessageProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {message.content && (
-            <IconButton
-              icon="content_copy"
-              label="Copy the answer"
-              size="sm"
-              className="-ml-1.5 text-graphite"
-              onClick={() => navigator.clipboard.writeText(message.content)}
-            />
-          )}
-          {message.usage && !(message.status === "not_found" && !message.usage.input_tokens) && <AnswerDetails usage={message.usage} />}
-        </div>
+        {message.content && (
+          <IconButton
+            icon="content_copy"
+            label="Copy the answer"
+            size="sm"
+            className="-ml-1.5 text-graphite"
+            onClick={() => navigator.clipboard.writeText(message.content)}
+          />
+        )}
       </div>
     </div>
-  );
-}
-
-const STAGES: [string, string][] = [
-  ["understand", "Reading the question"],
-  ["retrieve", "Finding the evidence"],
-  ["answer", "Writing the answer"],
-  ["check", "Checking figures and boxes"],
-];
-const PURPOSES: Record<string, string> = {
-  plan: "planning",
-  embed: "search",
-  answer: "answer",
-  other: "other",
-};
-
-function money(v: number): string {
-  return v < 0.001 ? `$${v.toFixed(5)}` : `$${v.toFixed(4)}`;
-}
-
-/** Model, time and cost behind one small disclosure, so they do not compete with the evidence. */
-function AnswerDetails({ usage }: { usage: AnswerUsage }) {
-  const stages = usage.stages || {};
-  const costs = usage.cost_by_purpose || {};
-  return (
-    <details className="text-caption text-graphite">
-      <summary className="cursor-pointer rounded-sm px-1 py-0.5 hover:text-ink">
-        Details: {usage.model}, {usage.seconds.toFixed(1)} s, {money(usage.cost_usd)}
-      </summary>
-      <div className="mt-2 w-64 space-y-2 rounded-md border border-rule bg-sheet p-3">
-        {Object.keys(stages).length > 0 && (
-          <table className="w-full">
-            <caption className="sr-only">Time by step</caption>
-            <tbody>
-              {STAGES.filter(([k]) => stages[k] != null).map(([k, label]) => (
-                <tr key={k}>
-                  <td className="py-0.5">{label}</td>
-                  <td className="py-0.5 text-right">{stages[k].toFixed(2)} s</td>
-                </tr>
-              ))}
-              {usage.first_token_s != null && (
-                <tr>
-                  <td className="py-0.5">First words after</td>
-                  <td className="py-0.5 text-right">{usage.first_token_s.toFixed(1)} s</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-        {Object.keys(costs).length > 0 && (
-          <table className="w-full border-t border-rule">
-            <caption className="sr-only">Cost by kind of call</caption>
-            <tbody>
-              {Object.entries(costs).map(([k, v]) => (
-                <tr key={k}>
-                  <td className="py-0.5">Cost, {PURPOSES[k] || k}</td>
-                  <td className="py-0.5 text-right">{money(v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p>
-          {usage.llm_calls} model call{usage.llm_calls === 1 ? "" : "s"}, {usage.input_tokens.toLocaleString()} tokens in,{" "}
-          {usage.output_tokens.toLocaleString()} out
-        </p>
-      </div>
-    </details>
   );
 }

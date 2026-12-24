@@ -1,4 +1,5 @@
 import demo from "@/app/demo/demo-answers.json";
+import Icon from "@/components/ui/Icon";
 
 const page2 = demo.pages.find((p) => p.page === 2);
 const confidence = page2 ? `${Math.round(page2.confidence * 100)}%` : "—";
@@ -32,23 +33,19 @@ const STEPS = [
 
 export default function ReadingSteps({ headingId }: { headingId: string }) {
   return (
-    <ol aria-labelledby={headingId} className="grid gap-6 md:grid-cols-2">
+    <ol aria-labelledby={headingId} className="mt-12 grid gap-4 md:grid-cols-2">
       {STEPS.map((s, i) => (
-        <li key={s.title} className="flex gap-4">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 flex h-7 min-w-7 items-center justify-center rounded-sm border border-highlight-line/60 bg-highlight-wash text-small font-bold text-ink"
-          >
-            {i + 1}
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-title font-bold text-ink">
-              <span className="sr-only">Step {i + 1}: </span>
-              {s.title}
-            </h3>
-            <p className="mt-1 text-body text-graphite">{s.text}</p>
-            <p className="mt-3 rounded-sm border border-rule bg-well px-3 py-2 font-mono text-small text-ink">{s.receipt}</p>
-          </div>
+        <li key={s.title} data-edge className="panel flex flex-col rounded-xl p-6 sm:p-8">
+          <h3 className="font-display text-heading font-semibold">
+            <span className="sr-only">Step {i + 1}: </span>
+            {s.title}
+          </h3>
+          <p className="mt-3 mb-6 text-body text-graphite">{s.text}</p>
+          {/* what the step leaves behind: gold, like every figure that comes out */}
+          <p className="mt-auto flex items-start gap-2.5 text-small text-brand-strong">
+            <Icon name="check" size={18} className="mt-0.5 shrink-0 text-brand" />
+            {s.receipt}
+          </p>
         </li>
       ))}
     </ol>

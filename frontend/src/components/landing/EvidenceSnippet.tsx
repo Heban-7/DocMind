@@ -13,7 +13,7 @@ export default function EvidenceSnippet({ n = 2 }: { n?: number }) {
   const mark = figure.marks.find((m) => m.n === n) ?? figure.marks[0];
   const page = figure.pages[String(mark.page) as keyof typeof figure.pages];
   return (
-    <figure className="overflow-hidden rounded-lg bg-sheet text-ink shadow-window">
+    <figure className="overflow-hidden rounded-xl bg-sheet text-ink shadow-lift">
       <div className="document-page relative bg-white">
         <Image
           src={page.src}

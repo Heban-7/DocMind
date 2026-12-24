@@ -13,6 +13,7 @@ import FileDropzone from "@/components/upload/FileDropzone";
 import { useAuth } from "@/context/AuthContext";
 import { useUploadContext } from "@/context/UploadContext";
 import { displayFileName } from "@/lib/boxes";
+import { chatPath, fieldsPath } from "@/lib/paths";
 import type { ThreadSummary } from "@/lib/types";
 
 /** What the chat page wires into the rail; other pages navigate to the chat instead. */
@@ -24,7 +25,7 @@ export interface RailHandlers {
   uploadState?: string;
 }
 
-const rowBase = "w-full flex items-center gap-2 rounded-md px-3 py-1.5 text-left text-small";
+const rowBase = "w-full flex items-center gap-2 rounded-md px-3 py-2 text-left text-small";
 
 function ChatRow({ thread, active, onOpen }: { thread: ThreadSummary; active: boolean; onOpen: () => void }) {
   return (
@@ -32,7 +33,7 @@ function ChatRow({ thread, active, onOpen }: { thread: ThreadSummary; active: bo
       type="button"
       onClick={onOpen}
       aria-current={active ? "true" : undefined}
-      className={`${rowBase} ${active ? "bg-brand-wash font-bold text-brand" : "text-ink hover:bg-well"}`}
+      className={`${rowBase} ${active ? "bg-brand-wash font-bold text-ink" : "text-ink hover:bg-line/15"}`}
       title={thread.title}
     >
       <Icon name="chat_bubble" size={16} className="text-graphite" />
@@ -56,7 +57,7 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
 
   const openThread = (id: string) => {
     if (handlers.onSelectThread) handlers.onSelectThread(id);
-    else router.push(`/dashboard?thread=${encodeURIComponent(id)}`);
+    else router.push(chatPath({ thread: id }));
     done();
   };
   const newChat = () => {
@@ -85,14 +86,14 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
     <div className="flex h-full flex-col">
       <Link href="/" onClick={done} className="mx-4 mb-4 flex items-center gap-2 rounded-md" aria-label="DocMind: home page">
         <Image src="/logo.jpg" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-cover" />
-        <span className="font-display text-title font-bold text-ink">DocMind</span>
+        <span className="font-display text-title font-semibold text-ink">DocMind</span>
       </Link>
 
       <div className="px-4">
         <button
           type="button"
           onClick={newChat}
-          className="mb-3 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-brand font-bold text-on-brand hover:bg-brand-strong"
+          className="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-action font-bold text-on-action hover:bg-action-strong"
         >
           <Icon name="add" size={18} />
           New chat
@@ -115,14 +116,15 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
             <ul className="space-y-2">
               {documents.map((d) => {
                 const chats = byDoc.get(d.document_id) || [];
+                const open = chats.find((t) => t.thread_id === handlers.activeThreadId);
                 const here = pathname === `/documents/${d.document_id}`;
                 return (
                   <li key={d.document_id}>
                     <Link
-                      href={`/documents/${d.document_id}`}
+                      href={fieldsPath(d.document_id, { chat: open?.thread_id })}
                       onClick={done}
                       aria-current={here ? "page" : undefined}
-                      className={`${rowBase} ${here ? "bg-brand-wash font-bold text-brand" : "text-ink hover:bg-well"}`}
+                      className={`${rowBase} ${here ? "bg-brand-wash font-bold text-ink" : "text-ink hover:bg-line/15"}`}
                       title={`${displayFileName(d.file_name)}: fields and pages`}
                     >
                       <Icon name="description" size={16} className="text-graphite" />
@@ -162,20 +164,21 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
       </section>
 
       {user && (
-        <div className="mt-3 border-t border-rule px-4 pt-3">
+        <div className="mt-3 px-4 pt-1">
           <Menu
             label={`Account: ${user.email}`}
+            triggerSpeaks
             placement="above-start"
-            triggerClassName="w-full flex items-center justify-between gap-2 rounded-md border border-rule bg-sheet px-3 py-2 text-left hover:bg-well"
+            triggerClassName="w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left ring-1 ring-line/40 hover:bg-line/20"
             trigger={
               <>
                 <span className="flex min-w-0 items-center gap-2">
                   <span
                     aria-hidden="true"
-                    className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-caption font-bold text-on-brand"
+                    className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-action text-caption font-bold text-on-action"
                   >
                     {user.email.charAt(0).toUpperCase()}
-                    {reviewCount > 0 && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-query ring-2 ring-sheet" />}
+                    {reviewCount > 0 && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-query ring-2 ring-paper" />}
                   </span>
                   <span className="min-w-0">
                     <span className="block max-w-40 truncate text-caption font-bold text-ink">{user.email}</span>

@@ -17,7 +17,7 @@ interface ToggleProps {
 export default function Toggle({ label, description, checked, onChange, disabled, compact = false }: ToggleProps) {
   const id = useId();
   return (
-    <div className={`flex gap-3 ${compact ? "items-center" : "items-start"}`} title={compact ? description : undefined}>
+    <div className={`flex ${compact ? "items-center gap-2" : "items-start gap-3"}`} title={compact ? description : undefined}>
       <button
         type="button"
         role="switch"
@@ -28,17 +28,17 @@ export default function Toggle({ label, description, checked, onChange, disabled
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
           compact ? "" : "mt-0.5"
-        } ${checked ? "bg-brand border-brand" : "bg-well border-line"}`}
+        } ${checked ? "bg-action border-action" : "border-line bg-line/20"}`}
       >
         <span
           aria-hidden="true"
           className={`absolute left-0 top-0.5 h-4.5 w-4.5 rounded-full transition-[translate] ${
-            checked ? "translate-x-4.5 bg-on-ink" : "translate-x-0.5 bg-graphite"
+            checked ? "translate-x-4.5 bg-on-action" : "translate-x-0.5 bg-graphite"
           }`}
         />
       </button>
       <span className="min-w-0">
-        <span id={`${id}-label`} className={`block text-small font-bold ${disabled ? "text-graphite" : "text-ink"}`}>
+        <span id={`${id}-label`} className={`block font-bold ${compact ? "text-caption sm:text-small" : "text-small"} ${disabled ? "text-graphite" : "text-ink"}`}>
           {label}
         </span>
         {description && (

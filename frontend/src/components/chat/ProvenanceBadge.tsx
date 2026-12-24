@@ -38,12 +38,12 @@ export default function ProvenanceBadge({ citation, index }: ProvenanceBadgeProp
     <button
       type="button"
       onClick={() => open(citation, index)}
-      className="group flex w-full min-w-0 items-center gap-2 rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-left hover:border-ink"
+      className="group flex w-full min-w-0 items-center gap-2.5 rounded-md bg-glass px-2.5 py-2 text-left ring-1 ring-line/40 transition-shadow hover:ring-2 hover:ring-action"
       title={`${fileName}, page ${page}`}
     >
       {/* the name read out is the words shown, with a few hidden words between them */}
       <span className="sr-only">Evidence </span>
-      <span className="shrink-0 rounded-sm border border-highlight-line/60 bg-highlight-wash px-1.5 text-caption font-bold text-ink">{index}</span>
+      <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm bg-highlight-wash px-1.5 text-caption font-bold text-brand-strong">{index}</span>
       <span className="sr-only">: </span>
       <span className="min-w-0 flex-1 truncate text-caption text-graphite group-hover:text-ink">
         {shortName(fileName)}, page {page}
@@ -56,7 +56,7 @@ export default function ProvenanceBadge({ citation, index }: ProvenanceBadgeProp
         </>
       )}
       <span className="sr-only">, the cited </span>
-      <span className="shrink-0 rounded-sm bg-well px-1.5 text-caption text-ink">{kind}</span>
+      <span className="shrink-0 text-caption text-graphite">{kind}</span>
     </button>
   );
 }

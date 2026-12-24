@@ -213,7 +213,16 @@ JWT_SECRET_KEY=generate_with_openssl_rand_hex_32
 DOCMIND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
-### Step 2: Initialize Backend (FastAPI)
+### Step 2: Start everything
+```bash
+uv run python run_dev.py
+```
+
+It starts the database container, the API with its ingest worker (port 8000) and the website (port 3000), installs the website's packages the first time, and leaves alone what is already running. Open [http://localhost:3000](http://localhost:3000) when it says so. Keep the window open while you use DocMind: without the API, the website opens but nobody can sign in. Ctrl+C stops the API and the website.
+
+Steps 3 and 4 do the same by hand, one part at a time.
+
+### Step 3: Initialize Backend by hand (FastAPI)
 ```bash
 # Start Postgres 17 + pgvector on localhost:5433 (data kept in a Docker volume)
 docker compose -f docker-compose.dev.yml up -d db
@@ -230,7 +239,7 @@ uv run python -m src.db.migrate
 uv run uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### Step 3: Initialize Frontend (Next.js)
+### Step 4: Initialize Frontend by hand (Next.js)
 ```bash
 cd frontend
 

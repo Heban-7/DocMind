@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { useAuth } from "@/context/AuthContext";
 import { fetchDocuments, fetchReviewQueue, fetchThreads } from "@/lib/api";
 import type { DocumentInfo, ThreadSummary } from "@/lib/types";
 
@@ -29,6 +30,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 }
 
 function LibraryState({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useAuth();
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [reviewCount, setReviewCount] = useState(0);
@@ -49,11 +51,14 @@ function LibraryState({ children }: { children: ReactNode }) {
       .catch(() => undefined);
   }, []);
 
+  // the chat page mounts this before the sign-in is checked, and with the
+  // server off that check can take a while: load once it has passed
   useEffect(() => {
+    if (!isAuthenticated) return;
     refreshDocuments();
     refreshThreads();
     refreshReview();
-  }, [refreshDocuments, refreshThreads, refreshReview]);
+  }, [isAuthenticated, refreshDocuments, refreshThreads, refreshReview]);
 
   return (
     <LibraryContext.Provider value={{ documents, threads, reviewCount, refreshDocuments, refreshThreads, refreshReview }}>

@@ -9,6 +9,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import Panel from "@/components/ui/Panel";
 import { downloadExport, fetchReviewQueue, fetchSchemas } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
+import { fieldsPath } from "@/lib/paths";
 import type { ExtractedField, ReviewItem, SchemaInfo } from "@/lib/types";
 
 /** Every field the extractor was unsure of, across the account's documents. */
@@ -40,10 +41,10 @@ export default function ReviewPage() {
           {schemas.map((s) => (
             <div key={s.name} className="flex items-center gap-1 text-caption">
               <span className="text-graphite">{s.label}:</span>
-              <button type="button" onClick={() => downloadExport(s.name, "csv").catch((e) => setError(e.message))} className="px-2 py-1 rounded-md border border-line">
+              <button type="button" onClick={() => downloadExport(s.name, "csv").catch((e) => setError(e.message))} className="rounded-full border border-line px-3.5 py-1.5 font-bold hover:bg-well">
                 CSV
               </button>
-              <button type="button" onClick={() => downloadExport(s.name, "xlsx").catch((e) => setError(e.message))} className="px-2 py-1 rounded-md border border-line">
+              <button type="button" onClick={() => downloadExport(s.name, "xlsx").catch((e) => setError(e.message))} className="rounded-full border border-line px-3.5 py-1.5 font-bold hover:bg-well">
                 Excel
               </button>
             </div>
@@ -86,8 +87,8 @@ export default function ReviewPage() {
                         {f.reasons.length > 0 && <p className="text-caption text-query">{f.reasons.join("; ")}</p>}
                       </div>
                       <Link
-                        href={`/documents/${f.document_id}?schema=${encodeURIComponent(f.schema)}&field=${encodeURIComponent(f.field)}`}
-                        className="text-caption text-ink hover:underline self-center"
+                        href={fieldsPath(f.document_id, { from: "review", schema: f.schema, field: f.field })}
+                        className="self-center text-caption font-bold text-brand underline underline-offset-2 hover:no-underline"
                       >
                         {f.page ? `See page ${f.page}` : "Open the document"}
                       </Link>

@@ -12,11 +12,11 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
 
 const VARIANTS = {
   quiet: "text-ink hover:bg-well",
-  secondary: "text-ink bg-sheet border border-line hover:bg-well",
-  primary: "bg-brand text-on-brand hover:bg-brand-strong",
+  secondary: "text-ink bg-glass border border-line hover:bg-well",
+  primary: "bg-action text-on-action hover:bg-action-strong",
 };
 
-/** A square button with only an icon: at least 32 px, so it is an easy target. */
+/** A round button with only an icon: at least 32 px, so it is an easy target. */
 export default function IconButton({ icon, label, size = "md", variant = "quiet", className = "", type = "button", ...rest }: IconButtonProps) {
   const box = size === "sm" ? "w-8 h-8" : "w-10 h-10";
   return (
@@ -24,7 +24,7 @@ export default function IconButton({ icon, label, size = "md", variant = "quiet"
       type={type}
       aria-label={label}
       title={label}
-      className={`${box} inline-flex items-center justify-center rounded-md transition-colors disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
+      className={`${box} inline-flex items-center justify-center rounded-full transition-colors disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
       {...rest}
     >
       <Icon name={icon} size={size === "sm" ? 16 : 20} />

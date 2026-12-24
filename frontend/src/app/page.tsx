@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import AnswerTiming from "@/components/landing/AnswerTiming";
 import DocumentFan from "@/components/landing/DocumentFan";
-import { landingFonts } from "@/components/landing/fonts";
 import GoldEdge from "@/components/landing/GoldEdge";
 import styles from "@/components/landing/Landing.module.css";
 import Opening from "@/components/landing/Opening";
@@ -49,7 +48,7 @@ const KEEP = [
  */
 export default function LandingPage() {
   return (
-    <div className={`dawn ${styles.page} ${landingFonts}`}>
+    <div className={`dawn ${styles.page}`}>
       <Navbar />
       <main className={styles.main}>
         <Opening answers={ANSWERS} />

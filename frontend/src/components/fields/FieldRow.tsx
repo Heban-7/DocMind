@@ -32,17 +32,17 @@ export function formatValue(f: Pick<ExtractedField, "value" | "type" | "unit">):
 }
 
 export const STATUS: Record<FieldStatus, { label: string; cls: string }> = {
-  auto: { label: "Accepted", cls: "bg-tick-wash text-tick border-tick/40" },
-  needs_review: { label: "Needs review", cls: "bg-query-wash text-query border-query/40" },
-  missing: { label: "Not found", cls: "bg-well text-graphite border-rule" },
-  confirmed: { label: "Confirmed", cls: "bg-well text-ink border-rule" },
-  corrected: { label: "Corrected", cls: "bg-well text-ink border-rule" },
-  rejected: { label: "Rejected", cls: "bg-query-wash text-query border-query/40" },
+  auto: { label: "Accepted", cls: "bg-tick-wash text-tick" },
+  needs_review: { label: "Needs review", cls: "bg-query-wash text-query" },
+  missing: { label: "Not found", cls: "bg-line/25 text-graphite" },
+  confirmed: { label: "Confirmed", cls: "bg-line/25 text-ink" },
+  corrected: { label: "Corrected", cls: "bg-line/25 text-ink" },
+  rejected: { label: "Rejected", cls: "bg-query-wash text-query" },
 };
 
 export function StatusChip({ status }: { status: FieldStatus }) {
   const s = STATUS[status] || STATUS.missing;
-  return <span className={`text-caption px-1.5 py-0.5 rounded-sm border font-bold whitespace-nowrap ${s.cls}`}>{s.label}</span>;
+  return <span className={`text-caption px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap ${s.cls}`}>{s.label}</span>;
 }
 
 interface ReviewActionsProps {
@@ -92,7 +92,7 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={field.type === "date" ? "2023-06-30" : field.type === "money" ? "1,234,567" : "value"}
-          className="w-36 px-2 py-1 text-caption rounded-sm border border-line bg-transparent"
+          className="w-36 px-2 py-1 text-caption rounded-md border border-line bg-paper"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.stopPropagation();
@@ -103,11 +103,11 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
         <button
           type="submit"
           disabled={busy || !draft.trim()}
-          className="text-caption px-2 py-1 rounded-sm bg-brand text-on-brand disabled:opacity-40"
+          className="text-caption px-2 py-1 rounded-full bg-action text-on-action disabled:opacity-40"
         >
           Save
         </button>
-        <button type="button" onClick={() => setEditing(false)} className="text-caption px-2 py-1 rounded-sm hover:bg-well">
+        <button type="button" onClick={() => setEditing(false)} className="text-caption px-2 py-1 rounded-full hover:bg-well">
           Cancel
         </button>
         {error && (
@@ -125,7 +125,7 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
         type="button"
         disabled={busy || field.value == null}
         onClick={() => act("confirm")}
-        className="text-caption px-2 py-1 rounded-sm border border-line hover:border-tick hover:text-tick disabled:opacity-40"
+        className="text-caption px-2 py-1 rounded-full border border-line hover:border-tick hover:text-tick disabled:opacity-40"
         aria-label={`Confirm ${field.label || field.field}`}
       >
         Confirm
@@ -138,7 +138,7 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
             setDraft(field.value == null || typeof field.value === "object" ? "" : String(field.value));
             setEditing(true);
           }}
-          className="text-caption px-2 py-1 rounded-sm border border-line hover:border-ink hover:text-ink disabled:opacity-40"
+          className="text-caption px-2 py-1 rounded-full border border-line hover:border-brand hover:text-brand disabled:opacity-40"
           aria-label={`Correct ${field.label || field.field}`}
         >
           Correct
@@ -148,7 +148,7 @@ export function ReviewActions({ docId, field, schema, onSaved }: ReviewActionsPr
         type="button"
         disabled={busy}
         onClick={() => act("reject")}
-        className="text-caption px-2 py-1 rounded-sm border border-line hover:border-query hover:text-query disabled:opacity-40"
+        className="text-caption px-2 py-1 rounded-full border border-line hover:border-query hover:text-query disabled:opacity-40"
         aria-label={`Reject ${field.label || field.field}`}
       >
         Reject

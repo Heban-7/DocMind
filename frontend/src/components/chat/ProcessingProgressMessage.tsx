@@ -41,13 +41,13 @@ export default function ProcessingProgressMessage({
   const now = failed ? `${name} could not be read.` : uploadState === "indexed" ? `${name} is ready.` : progressLabel || STEPS[Math.min(step, 3)];
 
   return (
-    <section aria-label={`Reading ${name}`} className="mb-6 rounded-md border border-rule bg-sheet p-4">
+    <section aria-label={`Reading ${name}`} className="panel mb-6 rounded-xl p-5 sm:p-6">
       <p className="sr-only" role="status">
         {now}
       </p>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-small font-bold text-ink" title={name}>
+          <h2 className="truncate text-title font-semibold text-ink" title={name}>
             {name}
           </h2>
           <p className="text-caption text-graphite">
@@ -77,7 +77,7 @@ export default function ProcessingProgressMessage({
           aria-valuenow={pct}
           className="mt-3 h-1.5 overflow-hidden rounded-full bg-well"
         >
-          <div className="h-full bg-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-action transition-[width] duration-500" style={{ width: `${pct}%` }} />
         </div>
       )}
 

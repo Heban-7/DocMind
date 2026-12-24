@@ -1,7 +1,5 @@
-/* The homepage. Its colours are the .dawn tokens in globals.css plus the few
-   below; both themes look the same. The rule for colour: blue is what comes in
-   (questions, loose pages), gold is what comes out (figures, answers) and what
-   you can press. */
+/* The homepage. Its colours are the tokens in globals.css plus the few below;
+   it looks the same whatever theme the app has. */
 
 .page {
   --navy: #050f30;
@@ -12,13 +10,10 @@
   --pale: #ffe7ae;
   --mark: #ffd25c;
   --haze: #d3defb;
-  --gutter: max(24px, 4vw);
   --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --font-display: var(--font-madefor-display), var(--font-ethiopic), system-ui, sans-serif;
-  --font-sans: var(--font-madefor-text), var(--font-ethiopic), system-ui, sans-serif;
   position: relative;
   color: var(--color-ink);
-  background: var(--color-night);
+  background: var(--color-paper);
   font: 400 17px/1.6 var(--font-sans);
 }
 .main {
@@ -541,13 +536,13 @@
   height: 100svh;
   background:
     radial-gradient(60% 85% at 0% 62%, #1a44b4, rgb(26 68 180 / 0) 100%), radial-gradient(50% 70% at 100% 20%, #12317f, rgb(18 49 127 / 0) 100%),
-    var(--color-night);
+    var(--color-paper);
 }
 .stick::after {
   position: absolute;
   inset: auto 0 0;
   height: 22%;
-  background: linear-gradient(transparent, var(--color-night));
+  background: linear-gradient(transparent, var(--color-paper));
   content: "";
   pointer-events: none;
 }
@@ -641,7 +636,7 @@
   z-index: 2;
   background:
     radial-gradient(900px 640px at 96% 16%, #143a9e, transparent 72%), radial-gradient(900px 800px at 0% 44%, #143a9e, transparent 72%),
-    radial-gradient(900px 760px at 100% 74%, #143a9e, transparent 72%), var(--color-night);
+    radial-gradient(900px 760px at 100% 74%, #143a9e, transparent 72%), var(--color-paper);
 }
 .thread {
   display: grid;
@@ -802,23 +797,8 @@
 /* every version so far */
 .versions,
 .keep li {
-  position: relative;
   background: linear-gradient(165deg, #15368f, #0c2263 70%);
   box-shadow: inset 0 0 0 1px rgb(127 166 255 / 0.28);
-}
-/* a gold edge follows the pointer */
-.versions::before,
-.keep li::before {
-  position: absolute;
-  inset: 0;
-  padding: 1.5px;
-  border-radius: inherit;
-  background: radial-gradient(300px circle at var(--mx, -400px) var(--my, -400px), var(--gold), rgb(245 192 78 / 0) 75%);
-  content: "";
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  pointer-events: none;
 }
 .versions {
   padding: clamp(22px, 3vw, 40px);

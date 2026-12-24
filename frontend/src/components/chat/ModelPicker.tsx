@@ -203,7 +203,7 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
   };
 
   return (
-    <div className="relative shrink-0">
+    <div className="shrink-0 sm:relative">
       <button
         ref={button}
         type="button"
@@ -212,10 +212,9 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
         aria-expanded={open}
         aria-label={`Model: ${active ? nameOf(active) : "default"}. Change the model`}
         title="Choose the model that writes the answer"
-        className="flex h-9 items-center gap-1.5 rounded-full border border-rule bg-sheet pr-2.5 pl-3 text-ink transition-colors hover:border-line hover:bg-well"
+        className="flex h-9 items-center gap-1.5 rounded-full px-2 sm:pl-3 text-graphite transition-colors hover:bg-line/20 hover:text-ink"
       >
-        <Icon name="sparkles" size={15} className="text-brand" />
-        <span className="max-w-36 truncate text-small font-bold">{active ? nameOf(active) : "Default model"}</span>
+        <span className="max-w-26 truncate text-caption sm:max-w-36 sm:text-small font-bold">{active ? nameOf(active) : "Default model"}</span>
         <Icon name={open ? "expand_less" : "expand_more"} size={16} className="text-graphite" />
       </button>
 
@@ -224,10 +223,10 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
           ref={box}
           role="dialog"
           aria-label="Choose a model"
-          className="fixed inset-x-3 bottom-28 z-50 sm:absolute sm:inset-x-auto sm:bottom-12 sm:left-0 sm:w-80"
+          className="absolute inset-x-0 bottom-full z-50 mb-2 sm:inset-x-auto sm:right-0 sm:w-80"
           onMouseLeave={() => setHover(null)}
         >
-          <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-rule bg-sheet p-1.5 shadow-dialog">
+          <div className="max-h-[42vh] overflow-y-auto rounded-lg bg-sheet p-1.5 shadow-dialog">
             <p className="px-3 pt-2 pb-1.5 text-caption font-bold text-graphite">Model for answers</p>
             {budgetReached && usage && (
               <p className="mx-3 mb-2 rounded-md bg-query-wash px-2.5 py-2 text-caption text-query">
@@ -257,7 +256,7 @@ export default function ModelPicker({ value, onChange }: ModelPickerProps) {
           {shown && (
             <div
               aria-hidden="true"
-              className="absolute bottom-0 left-full ml-2 hidden w-72 rounded-lg border border-rule bg-sheet p-4 text-caption shadow-dialog sm:block"
+              className="absolute right-full bottom-0 mr-2 hidden w-72 rounded-lg bg-sheet p-4 text-caption shadow-dialog sm:block"
             >
               <p className="text-small font-bold text-ink">{nameOf(shown)}</p>
               <p className="text-graphite">

@@ -19,6 +19,8 @@ export interface MenuItem {
 interface MenuProps {
   /** the trigger's accessible name */
   label: string;
+  /** the trigger's own text is its name; the label then only names the list */
+  triggerSpeaks?: boolean;
   /** what the trigger shows */
   trigger: ReactNode;
   triggerClassName?: string;
@@ -33,7 +35,7 @@ interface MenuProps {
  * A button that opens a list of actions: on click or Enter (never hover), arrow
  * keys move between items, Escape closes and returns focus to the button.
  */
-export default function Menu({ label, trigger, triggerClassName = "", header, items, placement = "below-end" }: MenuProps) {
+export default function Menu({ label, triggerSpeaks, trigger, triggerClassName = "", header, items, placement = "below-end" }: MenuProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -73,7 +75,7 @@ export default function Menu({ label, trigger, triggerClassName = "", header, it
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={label}
+        aria-label={triggerSpeaks ? undefined : label}
         onClick={() => setOpen((v) => !v)}
         className={triggerClassName}
       >
@@ -84,7 +86,7 @@ export default function Menu({ label, trigger, triggerClassName = "", header, it
           id={id}
           role="menu"
           aria-label={label}
-          className={`absolute z-50 min-w-55 rounded-md border border-rule bg-sheet p-1.5 shadow-dialog ${
+          className={`absolute z-50 min-w-55 rounded-lg bg-sheet p-1.5 shadow-dialog ${
             placement === "below-end" ? "right-0 top-full mt-2" : "left-0 bottom-full mb-2"
           }`}
         >
@@ -111,7 +113,7 @@ export default function Menu({ label, trigger, triggerClassName = "", header, it
                   move(i, -1);
                 }
               }}
-              className={`w-full flex items-center gap-2 rounded-sm px-2.5 py-2 text-left text-small hover:bg-well focus:bg-well ${
+              className={`w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-small hover:bg-well focus:bg-well ${
                 item.tone === "query" ? "text-query" : "text-ink"
               } ${item.separated ? "mt-1.5 border-t border-rule pt-2.5" : ""}`}
             >

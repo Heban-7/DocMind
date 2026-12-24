@@ -4,7 +4,7 @@ Jal did not like the second homepage and asked for research and five
 interactive designs to choose from, and picked "Open conversation", in dark
 blue and gold, with the 3D refinery from another design added below the first
 screen. This replaces the landing page of `ui-redesign-v2.md`; the other pages
-keep that look.
+followed in `ui-one-look-v4.md`.
 
 ## What a visitor sees
 

@@ -61,18 +61,18 @@ export default function MessagesPage() {
             {messages.length} message{messages.length === 1 ? "" : "s"}
             {unread ? `, ${unread} unread` : ""}
           </p>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {messages.map((m) => {
               const isOpen = openId === m.id;
               return (
-                <li key={m.id} className={`rounded-lg border bg-sheet ${m.read_at ? "border-rule" : "border-brand/50"}`}>
+                <li key={m.id} className="panel overflow-hidden rounded-lg">
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => open(m)}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-well"
+                    className="flex w-full items-start gap-3 px-5 py-4 text-left hover:bg-line/10"
                   >
-                    <span aria-hidden="true" className={`mt-2 h-2 w-2 shrink-0 rounded-full ${m.read_at ? "bg-transparent" : "bg-brand"}`} />
+                    <span aria-hidden="true" className={`mt-2 h-2 w-2 shrink-0 rounded-full ${m.read_at ? "bg-transparent" : "bg-action"}`} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                         <span className={`text-small text-ink ${m.read_at ? "" : "font-bold"}`}>
@@ -91,7 +91,7 @@ export default function MessagesPage() {
                       <p className="whitespace-pre-wrap text-body text-ink">{m.message}</p>
                       <a
                         href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.topic || "your message"} (DocMind)`)}`}
-                        className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-brand px-4 text-small font-bold text-on-brand hover:bg-brand-strong"
+                        className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-action px-4 text-small font-bold text-on-action hover:bg-action-strong"
                       >
                         <Icon name="mail" size={16} />
                         Reply to {m.email}

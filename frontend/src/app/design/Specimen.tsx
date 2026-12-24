@@ -18,16 +18,19 @@ import Toast from "@/components/ui/Toast";
 import Toggle from "@/components/ui/Toggle";
 
 const COLOURS: { token: string; light: string; dark: string; use: string; swatch: string }[] = [
-  { token: "paper", light: "#F6F7F4", dark: "#12171D", use: "Page ground", swatch: "bg-paper" },
-  { token: "sheet", light: "#FFFFFF", dark: "#1A2129", use: "Panels, dialogs", swatch: "bg-sheet" },
-  { token: "well", light: "#ECEEEA", dark: "#232C36", use: "Sunken areas, hover", swatch: "bg-well" },
-  { token: "ink", light: "#1C2A39", dark: "#E8ECEF", use: "Text, primary buttons", swatch: "bg-ink" },
-  { token: "graphite", light: "#56616D", dark: "#A3ADB8", use: "Secondary text, icons", swatch: "bg-graphite" },
-  { token: "line", light: "#7B858F", dark: "#6E7A86", use: "Borders of controls", swatch: "bg-line" },
-  { token: "rule", light: "#D5DBD6", dark: "#2E3944", use: "Hairlines between data", swatch: "bg-rule" },
-  { token: "highlight", light: "#F5C518", dark: "#FFD54A", use: "Evidence only", swatch: "bg-highlight" },
-  { token: "tick", light: "#1F7A4D", dark: "#5CC795", use: "A figure that matched", swatch: "bg-tick" },
-  { token: "query", light: "#B3261E", dark: "#F2857C", use: "A failed check, an error", swatch: "bg-query" },
+  { token: "paper", light: "#F3F6FF", dark: "#07143C", use: "Page ground", swatch: "bg-paper" },
+  { token: "sheet", light: "#FFFFFF", dark: "#0C2263", use: "Panels, dialogs", swatch: "bg-sheet" },
+  { token: "well", light: "#E4EBFD", dark: "#15368F", use: "Sunken areas, hover", swatch: "bg-well" },
+  { token: "ink", light: "#07143C", dark: "#FFF6E0", use: "Text", swatch: "bg-ink" },
+  { token: "graphite", light: "#45547F", dark: "#B9CAF5", use: "Secondary text, icons", swatch: "bg-graphite" },
+  { token: "line", light: "#6B7EB3", dark: "#5F86E0", use: "Borders of controls", swatch: "bg-line" },
+  { token: "rule", light: "#D2DCF6", dark: "#274A9F", use: "Hairlines between data", swatch: "bg-rule" },
+  { token: "brand", light: "#1D47B5", dark: "#F5C04E", use: "Links, focus, the selected item", swatch: "bg-brand" },
+  { token: "action", light: "#F5C04E", dark: "#F5C04E", use: "What you press", swatch: "bg-action" },
+  { token: "ask", light: "#1D47B5", dark: "#1D47B5", use: "A question somebody asked", swatch: "bg-ask" },
+  { token: "highlight", light: "#FFD25C", dark: "#FFD25C", use: "Evidence only", swatch: "bg-highlight" },
+  { token: "tick", light: "#0F6B4A", dark: "#74DCB0", use: "A figure that matched", swatch: "bg-tick" },
+  { token: "query", light: "#B3261E", dark: "#FFB4A8", use: "A failed check, an error", swatch: "bg-query" },
 ];
 
 const SIZES: { cls: string; name: string; px: number }[] = [
@@ -73,7 +76,7 @@ function Sheet({ theme }: { theme: "light" | "dark" }) {
         </ul>
       </Section>
 
-      <Section title="Type: Atkinson Hyperlegible Next, Source Serif 4 for quotes, Noto Sans Ethiopic">
+      <Section title="Type: Wix Madefor, Source Serif 4 for quotes, Noto Sans Ethiopic">
         <div className="space-y-2">
           {SIZES.map((s) => (
             <p key={s.name} className={`${s.cls} ${s.px >= 20 ? "font-bold" : ""}`}>
@@ -227,7 +230,7 @@ function Sheet({ theme }: { theme: "light" | "dark" }) {
           <Menu
             label="Account"
             trigger={<span>A</span>}
-            triggerClassName="w-9 h-9 rounded-full bg-ink text-on-ink font-bold text-small flex items-center justify-center"
+            triggerClassName="w-9 h-9 rounded-full bg-action text-on-action font-bold text-small flex items-center justify-center"
             header={<p className="text-caption text-graphite">Signed in</p>}
             items={[
               { label: "Account info", icon: "info", onSelect: () => setToast("Account info") },
@@ -279,7 +282,7 @@ export default function Specimen() {
         <header className="space-y-2 max-w-prose">
           <h1 className="text-heading font-bold">DocMind design system</h1>
           <p className="text-body text-graphite">
-            Every token and shared component, in both themes. Paper and ink, one highlighter that marks evidence and nothing else,
+            Every token and shared component, in both themes. Blue for what comes in, gold for what comes out and what you press,
             green and red only for checks. This page exists in development only.
           </p>
           <p className="text-small text-graphite flex items-center gap-1">

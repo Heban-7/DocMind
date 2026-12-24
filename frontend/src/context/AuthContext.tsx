@@ -8,6 +8,7 @@ import {
   setStoredToken,
   getStoredToken,
   clearStoredToken,
+  OfflineError,
 } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 
@@ -16,6 +17,8 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** signed in on this device, but the server cannot be reached to confirm it; tried again every few seconds */
+  isOffline: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
@@ -30,30 +33,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   // loading until the stored token is checked
   const [isLoading, setIsLoading] = useState(true);
+  const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // On mount, check for existing token and validate it
+  // On mount, check the stored token. A server that is off says nothing about
+  // the token, so it is kept and checked again until the server answers.
   useEffect(() => {
     let live = true;
-    const stored = getStoredToken();
-    (stored ? fetchMe() : Promise.resolve(null))
-      .then((profile) => {
+    let timer = 0;
+    const check = async () => {
+      const stored = getStoredToken();
+      try {
+        const profile = stored ? await fetchMe() : null;
         if (!live) return;
         setToken(profile ? stored : null);
         setUser(profile);
-      })
-      .catch(() => {
+        setIsOffline(false);
+      } catch (err) {
         if (!live) return;
-        // the token expired or is invalid: clear it
-        clearStoredToken();
-        setToken(null);
-        setUser(null);
-      })
-      .finally(() => {
-        if (live) setIsLoading(false);
-      });
+        if (err instanceof OfflineError) {
+          setIsOffline(true);
+          timer = window.setTimeout(check, 4000);
+        } else {
+          // expired or invalid
+          clearStoredToken();
+          setToken(null);
+          setUser(null);
+          setIsOffline(false);
+        }
+      }
+      setIsLoading(false);
+    };
+    void check();
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -114,6 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         token,
         isAuthenticated: !!user && !!token,
         isLoading,
+        isOffline,
         error,
         login,
         register,

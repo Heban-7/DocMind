@@ -4,13 +4,14 @@
 @variant dark (&:where(.dark, .dark *));
 
 /* ── DocMind design tokens ──────────────────────────────────────────────────
-   Ultramarine for the brand and every action, deep night blue for the hero and
-   the dark bands, cool mist for the page ground, and one highlighter yellow
-   that marks evidence and nothing else. Green and red only for a figure that
-   matched or failed its check.
+   Dark blue and gold. Blue is what comes in: questions, pages, the ground.
+   Gold is what comes out, figures and the marks that cite them, and whatever
+   you can press. Green and red only for a figure that matched or failed its
+   check. The public pages always look like this; the signed-in app also has a
+   light version of it (.light), chosen in the account menu.
 
    Plain @theme (not inline): utilities read these as CSS variables, so the
-   .dark block below changes every token class at once.
+   .light block below changes every token class at once.
 
    Tailwind's own palette, type scale, radii and shadows are reset, so a class
    such as text-slate-400 or rounded-2xl produces nothing; `npm run lint:tokens`
@@ -23,42 +24,40 @@
   --color-black: #000000;
 
   /* surfaces */
-  --color-paper: #f4f6fb; /* the page ground: cool mist */
-  --color-sheet: #ffffff; /* panels, dialogs, the document page */
-  --color-well: #e9edf6; /* sunken areas, hover, skeletons */
+  --color-paper: #07143c; /* the page ground */
+  --color-sheet: #0c2263; /* panels, dialogs */
+  --color-well: #15368f; /* sunken areas, hover, skeletons */
+  --color-glass: rgb(6 18 58 / 0.82); /* the question box, on the sky */
   /* text and lines */
-  --color-ink: #121a33; /* text: 16:1 on paper */
-  --color-on-ink: #ffffff; /* text on an ink fill */
-  --color-graphite: #545e78; /* secondary text, icons: 6.2:1 on paper */
-  --color-line: #7a8299; /* borders of controls: 3.6:1 on paper */
-  --color-rule: #dce1ee; /* hairlines between data */
-  /* the brand: buttons, links, focus, the selected item */
-  --color-brand: #3b4bdb; /* 6.1:1 on paper, white text on it 6.6:1 */
-  --color-brand-strong: #2c39b8; /* pressed and hovered brand */
-  --color-brand-wash: #e8ebff; /* the selected row, a brand tint */
-  --color-on-brand: #ffffff;
-  /* night: the hero and the dark bands, in both themes */
-  --color-night: #0e1630;
-  --color-night-raised: #18224a; /* a panel on night */
-  --color-night-rule: #2a3564; /* lines on night */
-  --color-on-night: #eef0fa; /* text on night: 16:1 */
-  --color-on-night-muted: #aab2d3; /* secondary text on night: 8.6:1 */
-  --color-night-brand: #9aa6ff; /* links and accents on night: 7.6:1 */
+  --color-ink: #fff6e0; /* text: 16:1 on paper, 13:1 on a panel */
+  --color-graphite: #b9caf5; /* secondary text, icons: 10:1 on paper */
+  --color-line: #5f86e0; /* borders of controls: 5:1 on paper */
+  --color-rule: #274a9f; /* hairlines between data */
+  /* gold: links, focus, the selected item, and the fill of what you press */
+  --color-brand: #f5c04e; /* 10:1 on paper */
+  --color-brand-strong: #ffe7ae;
+  --color-brand-wash: #102b74; /* the selected row */
+  --color-action: #f5c04e; /* a button; dark text on it 11:1 */
+  --color-action-strong: #ffe7ae; /* hovered */
+  --color-on-action: #050f30;
+  /* a question somebody asked */
+  --color-ask: #1d47b5;
+  --color-on-ask: #ffffff;
   /* evidence: the highlighter */
-  --color-highlight: #f5c518; /* evidence marks and boxes, fill */
-  --color-highlight-line: #8a6800; /* evidence box outline: 5.2:1 on a white page */
-  --color-highlight-wash: #fcefb4; /* tint behind ink */
+  --color-highlight: #ffd25c; /* evidence marks and boxes, fill */
+  --color-highlight-line: #f5c04e;
+  --color-highlight-wash: rgb(245 192 78 / 0.22); /* tint behind ink */
   /* checks */
-  --color-tick: #12734f; /* a figure that matched its evidence */
-  --color-tick-wash: #e0f3ea;
-  --color-query: #b3261e; /* a failed check, a page that needs review, an error */
-  --color-query-wash: #fbe7e4;
+  --color-tick: #74dcb0; /* a figure that matched its evidence */
+  --color-tick-wash: #0f3f52;
+  --color-query: #ffb4a8; /* a failed check, a page that needs review, an error */
+  --color-query-wash: #4a1f3a;
 
-  /* type: Bricolage Grotesque for headings, Atkinson Hyperlegible Next for
-     what DocMind says, Source Serif 4 for words quoted from a document, Noto
-     Sans Ethiopic for Amharic in all three */
-  --font-sans: var(--font-atkinson), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-atkinson), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
+  /* type: Wix Madefor Display for headings and answers, Wix Madefor Text for
+     the rest, Source Serif 4 for words quoted from a document, Noto Sans
+     Ethiopic for Amharic in all three */
+  --font-sans: var(--font-madefor-text), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-madefor-display), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-source-serif), var(--font-ethiopic), ui-serif, Georgia, serif;
   --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 
@@ -68,46 +67,53 @@
   --text-small: 0.875rem; /* 14 px */
   --text-small--line-height: 1.5;
   --text-body: 1rem; /* 16 px */
-  --text-body--line-height: 1.55;
-  --text-lead: 1.1875rem; /* 19 px, the paragraph under a page title */
-  --text-lead--line-height: 1.55;
+  --text-body--line-height: 1.6;
+  --text-lead: 1.1875rem; /* 19 px, an answer, the paragraph under a page title */
+  --text-lead--line-height: 1.6;
   --text-title: 1.25rem; /* 20 px */
-  --text-title--line-height: 1.35;
+  --text-title--line-height: 1.3;
   --text-heading: 1.75rem; /* 28 px */
   --text-heading--line-height: 1.2;
-  --text-display: 2.5rem; /* 40 px */
-  --text-display--line-height: 1.1;
-  --text-hero: clamp(2.6rem, 2rem + 3.2vw, 4.75rem); /* 42 to 76 px, the landing headline */
+  --text-display: clamp(1.875rem, 1.3rem + 2.1vw, 3.25rem); /* 30 to 52 px, a section of a public page */
+  --text-display--line-height: 1.08;
+  --text-hero: clamp(2.5rem, 1.5rem + 4.2vw, 5.25rem); /* 40 to 84 px, a page's first line */
   --text-hero--line-height: 1.02;
 
   /* layout: the 4 px spacing grid is Tailwind's own (--spacing) */
   --container-reading: 50rem; /* the conversation column, 800 px */
   --container-prose: 68ch; /* answer text */
-  --container-page: 76rem; /* the public pages, 1216 px */
+  --container-page: 77.5rem; /* the public pages, 1240 px */
 
   --radius-*: initial;
-  --radius-sm: 4px; /* inputs, chips, tags */
-  --radius-md: 8px; /* panels, buttons */
-  --radius-lg: 14px; /* app windows and screenshots on the public pages */
-  --radius-xl: 24px; /* the bands that hold them */
-  --radius-full: 9999px; /* avatars, pills and toggle tracks */
+  --radius-sm: 6px; /* chips, tags */
+  --radius-md: 12px; /* inputs, menus, rows */
+  --radius-lg: 18px; /* panels */
+  --radius-xl: 28px; /* the question box, the big panels of the public pages */
+  --radius-full: 9999px; /* buttons, avatars, toggle tracks */
 
   --shadow-*: initial;
-  --shadow-dialog: 0 12px 40px rgb(14 22 48 / 0.18); /* dialogs and menus */
-  --shadow-lift: 0 1px 2px rgb(14 22 48 / 0.06), 0 10px 30px -12px rgb(14 22 48 / 0.18); /* screenshots on mist */
-  --shadow-window: 0 40px 90px -30px rgb(3 6 25 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.06); /* the app window on night */
+  --shadow-dialog: 0 0 0 1px rgb(127 166 255 / 0.3), 0 24px 60px -16px rgb(3 10 40 / 0.9); /* dialogs and menus */
+  --shadow-lift: 0 30px 80px -20px rgb(3 10 40 / 0.75); /* a panel that floats over the ground */
 
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --default-transition-duration: 150ms;
   --animate-spin: spin 1s linear infinite;
   --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-beat: beat 1s infinite alternate;
   --animate-draw: draw 200ms ease-out both;
-  --animate-sweep: draw 700ms cubic-bezier(0.65, 0, 0.35, 1) both;
-  --animate-rise: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise: rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes beat {
+    to {
+      opacity: 0.45;
+      transform: scale(1.7);
+    }
+  }
 
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(20px);
     }
     to {
       opacity: 1;
@@ -125,107 +131,205 @@
   }
 }
 
-/* ── Light theme, restated so a .light block inside a dark page (the design
-   specimen) shows the light tokens; on <html> it changes nothing. */
-.light {
-  --color-paper: #f4f6fb;
-  --color-sheet: #ffffff;
-  --color-well: #e9edf6;
-  --color-ink: #121a33;
-  --color-on-ink: #ffffff;
-  --color-graphite: #545e78;
-  --color-line: #7a8299;
-  --color-rule: #dce1ee;
-  --color-brand: #3b4bdb;
-  --color-brand-strong: #2c39b8;
-  --color-brand-wash: #e8ebff;
-  --color-on-brand: #ffffff;
-  --color-highlight: #f5c518;
-  --color-highlight-line: #8a6800;
-  --color-highlight-wash: #fcefb4;
-  --color-tick: #12734f;
-  --color-tick-wash: #e0f3ea;
-  --color-query: #b3261e;
-  --color-query-wash: #fbe7e4;
-  --shadow-dialog: 0 12px 40px rgb(14 22 48 / 0.18);
-  color-scheme: light;
+:root {
+  /* the space at both sides of a public page */
+  --gutter: max(24px, 4vw);
 }
 
-/* ── Dark theme: the night blue of the hero, everywhere. Documents stay white paper. */
-.dark {
-  --color-paper: #0b1124;
-  --color-sheet: #121a33;
-  --color-well: #1a2444;
-  --color-ink: #e9ecf8;
-  --color-on-ink: #0b1124;
-  --color-graphite: #a6aecb;
-  --color-line: #6a7496;
-  --color-rule: #253056;
-  --color-brand: #8a97ff; /* 6.8:1 on paper; dark text on it */
-  --color-brand-strong: #a7b1ff;
-  --color-brand-wash: #1f2858;
-  --color-on-brand: #0b1124;
-  --color-night: #070b1b;
-  --color-night-raised: #121a3b;
-  --color-highlight: #ffd54a;
-  --color-highlight-line: #ffd54a;
-  --color-highlight-wash: #3d3410;
-  --color-tick: #5cc795;
-  --color-tick-wash: #142f2a;
-  --color-query: #f2857c;
-  --color-query-wash: #3b2120;
-  --shadow-dialog: 0 12px 40px rgb(0 0 0 / 0.5);
-  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.6);
-  color-scheme: dark;
-}
-
-/* A night band (the hero, the results, the footer): its text and lines use the
-   night tokens, and the focus ring turns light so it shows on the dark blue. */
-.night {
-  --focus-ring: var(--color-on-night);
-  background-color: var(--color-night);
-  color: var(--color-on-night);
-}
-
-/* ── The homepage: dark blue and gold in both themes. Blue is what comes in
-   (questions, loose pages), gold is what comes out (figures, answers) and
-   whatever you can press. The rest of its look is in
-   components/landing/Landing.module.css. */
-.dawn {
+/* The same values again, for the two places that need them inside a light
+   page: the public pages (.dawn), which look the same whatever theme the app
+   has, and the dark half of the design specimen. */
+.dark,
+:root:has(.dawn) {
   --color-paper: #07143c;
   --color-sheet: #0c2263;
   --color-well: #15368f;
-  --color-ink: #fff6e0; /* 16:1 on paper */
-  --color-on-ink: #050f30;
-  --color-graphite: #b9caf5; /* 10:1 on paper */
+  --color-glass: rgb(6 18 58 / 0.82);
+  --color-ink: #fff6e0;
+  --color-graphite: #b9caf5;
   --color-line: #5f86e0;
-  --color-rule: #2f56b8;
-  --color-brand: #f5c04e; /* 11:1 on paper; dark text on it */
+  --color-rule: #274a9f;
+  --color-brand: #f5c04e;
   --color-brand-strong: #ffe7ae;
   --color-brand-wash: #102b74;
-  --color-on-brand: #050f30;
-  --color-night: #07143c;
-  --color-night-raised: rgb(127 166 255 / 0.2);
-  --color-night-rule: #2f56b8;
-  --color-on-night: #fff6e0;
-  --color-on-night-muted: #d3defb;
-  --color-night-brand: #ffe7ae;
+  --color-action: #f5c04e;
+  --color-action-strong: #ffe7ae;
+  --color-highlight-line: #f5c04e;
+  --color-highlight-wash: rgb(245 192 78 / 0.22);
+  --color-tick: #74dcb0;
+  --color-tick-wash: #0f3f52;
   --color-query: #ffb4a8;
   --color-query-wash: #4a1f3a;
+  --shadow-dialog: 0 0 0 1px rgb(127 166 255 / 0.3), 0 24px 60px -16px rgb(3 10 40 / 0.9);
+  --shadow-lift: 0 30px 80px -20px rgb(3 10 40 / 0.75);
+  --panel: linear-gradient(165deg, #15368f, #0c2263 70%);
+  --panel-line: rgb(127 166 255 / 0.28);
+  --suggestion-line: rgb(127 166 255 / 0.42);
+  --glow: #143a9e;
   --focus-ring: #ffe7ae;
   color-scheme: dark;
 }
-/* the ground that shows when the page is pulled past its top or bottom */
-html:has(.dawn),
-html:has(.dawn) body {
-  background: #07143c;
+
+/* The app by day: white paper on a pale blue ground, dark blue words. Gold is
+   too light to read on white, so it stays on buttons, marks and the edge of a
+   panel, and royal blue takes the links and the selected item. */
+.light {
+  --color-paper: #f3f6ff;
+  --color-sheet: #ffffff;
+  --color-well: #e4ebfd;
+  --color-glass: rgb(255 255 255 / 0.92);
+  --color-ink: #07143c; /* 16:1 on paper */
+  --color-graphite: #45547f; /* 6.8:1 on paper */
+  --color-line: #6b7eb3; /* 3.6:1 on paper */
+  --color-rule: #d2dcf6;
+  --color-brand: #1d47b5; /* 7.4:1 on paper */
+  --color-brand-strong: #12317f;
+  --color-brand-wash: #dfe8ff;
+  --color-action: #f5c04e;
+  --color-action-strong: #e9b03a;
+  --color-highlight-line: #8a6400; /* 5:1 on white */
+  --color-highlight-wash: #ffedbd;
+  --color-tick: #0f6b4a;
+  --color-tick-wash: #dcf3ea;
+  --color-query: #b3261e;
+  --color-query-wash: #fbe7e4;
+  --shadow-dialog: 0 0 0 1px rgb(29 71 181 / 0.14), 0 20px 50px -14px rgb(7 20 60 / 0.35);
+  --shadow-lift: 0 24px 60px -28px rgb(7 20 60 / 0.3);
+  --panel: linear-gradient(#ffffff, #ffffff);
+  --panel-line: #d2dcf6;
+  --suggestion-line: #b9c8ee;
+  --glow: #d5e1ff;
+  --focus-ring: #1d47b5;
+  color-scheme: light;
 }
 
-/* A document page stays white paper in both themes, so the evidence drawn on
-   it keeps its light-theme colours (the dark highlighter would vanish on white). */
+/* ── Surfaces the pages share ── */
+
+/* the ground of a long page: dark blue, lit from its sides */
+@utility ground {
+  background:
+    radial-gradient(min(900px, 90vw) 640px at 100% 12%, var(--glow), transparent 72%),
+    radial-gradient(min(900px, 90vw) 800px at 0% 46%, var(--glow), transparent 72%),
+    radial-gradient(min(900px, 90vw) 760px at 100% 80%, var(--glow), transparent 72%), var(--color-paper);
+}
+/* under the header that stays: what scrolls behind it blurs and fades, with no edge */
+@utility veil {
+  &::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -1.5rem;
+    background: color-mix(in srgb, var(--color-paper) 82%, transparent);
+    backdrop-filter: blur(14px);
+    content: "";
+    mask: linear-gradient(#000 62%, transparent);
+    pointer-events: none;
+  }
+}
+/* a panel on it; give it data-edge and a gold edge follows the pointer (GoldEdge) */
+@utility panel {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-line);
+}
+/* a text field, a list of choices or a text area with a border of its own */
+@utility field {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  &::placeholder {
+    color: var(--color-graphite);
+    opacity: 1;
+  }
+  &:focus {
+    outline: 2px solid var(--color-brand);
+    outline-offset: -1px;
+  }
+}
+/* a question somebody asked, at the right */
+@utility bubble {
+  width: fit-content;
+  max-width: 88%;
+  padding: 0.75rem 1.125rem;
+  border-radius: 22px 22px 6px 22px;
+  background: linear-gradient(160deg, #3767e6, var(--color-ask));
+  color: var(--color-on-ask);
+  font-weight: 500;
+}
+/* a question to ask, or a report to choose, with one press */
+@utility suggestion {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.125rem;
+  border-radius: 22px;
+  background: var(--color-glass);
+  box-shadow: 0 0 0 1px var(--suggestion-line);
+  color: var(--color-ink);
+  text-align: left;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.3s var(--ease-settle);
+  &:hover:not(:disabled) {
+    background: var(--color-action);
+    color: var(--color-on-action);
+    transform: translateY(-3px);
+  }
+}
+/* the end of a public page: night, then the sun on the horizon. Measured from
+   the bottom, so the links always stand on the light part. */
+@utility sunrise {
+  background: linear-gradient(
+    0deg,
+    #f5c04e,
+    #ffe9b8 90px,
+    #8fb2ff 200px,
+    #2f62dc min(310px, 64%),
+    #12338f min(430px, 80%),
+    transparent min(640px, 100%)
+  );
+}
+
+/* words that stand on the light part of a sky or a sunrise */
+@utility on-horizon {
+  --focus-ring: #050f30;
+  color: #050f30;
+}
+/* behind components/landing/Sky.tsx until it is drawn */
+.sky {
+  background: linear-gradient(180deg, #07143c, #1a43ad 56%, #7fa6ff 74%, #ffe9b8 86%, #f5c04e);
+}
+/* by day the drawn sky, which is a night sky, gives way to a morning one */
+:root.light:not(:has(.dawn)) .sky {
+  background: linear-gradient(180deg, #f3f6ff 30%, #d5e1ff 66%, #ffedbd 88%, #ffd98a);
+}
+:root.light:not(:has(.dawn)) .sky canvas {
+  display: none;
+}
+
+[data-edge] {
+  position: relative;
+}
+[data-edge]::before {
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(300px circle at var(--mx, -400px) var(--my, -400px), var(--color-action), rgb(245 192 78 / 0) 75%);
+  content: "";
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* A document page stays white paper in both themes, so what is drawn on it
+   keeps colours that show on white. */
 .document-page {
-  --color-highlight: #f5c518;
-  --color-highlight-line: #8a6800;
+  --color-highlight-line: #8a6400;
   --color-ink: #1c2a39;
   --color-graphite: #56616d;
 }
@@ -251,7 +355,8 @@ html:has(.dawn) body {
   h1,
   h2 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
   /* figures line up in every table */
   table {

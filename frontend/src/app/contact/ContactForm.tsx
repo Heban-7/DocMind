@@ -8,7 +8,7 @@ import { sendContactMessage } from "@/lib/api";
 const TOPICS = ["A question", "A demo for my team", "Pricing or hosting", "A problem", "Something else"];
 
 const field =
-  "w-full rounded-md border border-line bg-sheet px-3.5 py-2.5 text-body text-ink placeholder:text-graphite/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25";
+  "field";
 const label = "mb-1.5 block text-small font-bold text-ink";
 
 /** The contact page's form: the message goes straight to DocMind's owner. */
@@ -38,11 +38,11 @@ export default function ContactForm() {
 
   if (state === "sent") {
     return (
-      <div role="status" className="flex flex-col items-start gap-4 rounded-xl border border-rule bg-sheet p-8 shadow-lift">
+      <div role="status" className="flex flex-col items-start gap-4 panel rounded-xl p-8">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-tick-wash text-tick">
           <Icon name="check_circle" size={26} />
         </span>
-        <h2 className="font-display text-heading font-bold text-ink">Message sent</h2>
+        <h2 className="font-display text-heading font-semibold text-ink">Message sent</h2>
         <p className="text-body text-graphite">
           Thank you{form.name.trim() ? `, ${form.name.trim().split(" ")[0]}` : ""}. The reply will come to{" "}
           <span className="font-bold text-ink">{form.email}</span>.
@@ -62,8 +62,8 @@ export default function ContactForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="rounded-xl border border-rule bg-sheet p-6 shadow-lift sm:p-8" aria-labelledby="form-title">
-      <h2 id="form-title" className="font-display text-heading font-bold text-ink">
+    <form onSubmit={submit} noValidate className="panel rounded-xl p-6 sm:p-9" aria-labelledby="form-title">
+      <h2 id="form-title" className="font-display text-heading font-semibold text-ink">
         Send a message
       </h2>
       <p className="mt-1 mb-6 text-small text-graphite">It goes straight to the person who builds DocMind.</p>
@@ -142,7 +142,7 @@ export default function ContactForm() {
         <button
           type="submit"
           disabled={state === "sending"}
-          className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-6 font-bold text-on-brand hover:bg-brand-strong disabled:opacity-60"
+          className="inline-flex h-12 items-center gap-2 rounded-full bg-action px-6 font-bold text-on-action hover:bg-action-strong disabled:opacity-60"
         >
           {state === "sending" ? <Icon name="progress_activity" size={18} className="animate-spin" /> : <Icon name="send" size={18} />}
           {state === "sending" ? "Sending" : "Send message"}

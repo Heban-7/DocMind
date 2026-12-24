@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import AppShell, { Card, ErrorNote } from "@/components/layout/AppShell";
 import { fetchUsage } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
+import { fieldsPath } from "@/lib/paths";
 import type { UsageReport } from "@/lib/types";
 
 function usd(v: number | null | undefined, digits = 4): string {
@@ -40,7 +41,7 @@ function Meter({ label, spent, cap }: { label: string; spent: number; cap: numbe
         aria-valuemax={cap}
         aria-valuenow={spent}
       >
-        <div className={`h-full ${pct >= 90 ? "bg-query" : pct >= 70 ? "bg-query/70" : "bg-brand"}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full ${pct >= 90 ? "bg-query" : pct >= 70 ? "bg-query/70" : "bg-action"}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -63,7 +64,7 @@ export default function UsagePage() {
       {!u ? (
         !error && <p className="text-small text-graphite">Loading…</p>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <Card title="Spending caps" className="lg:col-span-1">
             <div className="space-y-4">
               <Meter label="Your account" spent={u.spent_usd} cap={u.cap_usd} />
@@ -76,7 +77,7 @@ export default function UsagePage() {
           </Card>
 
           <Card title="Per question" className="lg:col-span-1">
-            <p className="text-heading font-bold tabular-nums">{usd(u.cost_per_question_usd, 5)}</p>
+            <p className="font-display text-display font-semibold tabular-nums">{usd(u.cost_per_question_usd, 5)}</p>
             <p className="text-small text-graphite">
               on average, over {u.questions.toLocaleString()} question{u.questions === 1 ? "" : "s"} this month (planning, search and the answer)
             </p>
@@ -103,12 +104,12 @@ export default function UsagePage() {
             {u.by_day.length === 0 ? (
               <p className="text-small text-graphite">No spending yet this month.</p>
             ) : (
-              <figure>
+              <figure className="w-fit max-w-full min-w-72">
                 <div className="flex items-end gap-1 h-40" aria-hidden="true">
                   {u.by_day.map((d) => (
-                    <div key={d.day} className="flex-1 min-w-1.5 max-w-10 flex flex-col justify-end h-full group relative">
-                      <div className="bg-brand/80 rounded-t-sm" style={{ height: `${Math.max(2, (100 * d.cost_usd) / maxDay)}%` }} />
-                      <span className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-1 text-caption whitespace-nowrap bg-ink text-on-ink px-1.5 py-0.5 rounded-sm">
+                    <div key={d.day} className="w-10 min-w-1.5 shrink flex flex-col justify-end h-full group relative">
+                      <div className="rounded-t-sm bg-action" style={{ height: `${Math.max(2, (100 * d.cost_usd) / maxDay)}%` }} />
+                      <span className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-1 text-caption whitespace-nowrap bg-ink text-paper px-1.5 py-0.5 rounded-sm">
                         {d.day}: {usd(d.cost_usd)}
                       </span>
                     </div>
@@ -199,7 +200,7 @@ export default function UsagePage() {
                         <td className="py-1.5 pr-2 tabular-nums">{usd(d.ingest_usd)}</td>
                         <td className="py-1.5 pr-2 tabular-nums">{usd(d.fields_usd)}</td>
                         <td className="py-1.5">
-                          <Link href={`/documents/${d.document_id}?tab=pages`} className="text-caption text-ink hover:underline">
+                          <Link href={fieldsPath(d.document_id, { from: "usage", tab: "pages" })} className="text-caption font-bold text-brand underline underline-offset-2 hover:no-underline">
                             Each page
                           </Link>
                         </td>

@@ -1,23 +1,45 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useCallback, useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { FooterLinks } from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
-import Footer from "@/components/layout/Footer";
-import Image from "next/image";
 import Link from "next/link";
 import EvidenceSnippet from "@/components/landing/EvidenceSnippet";
+import Sky from "@/components/landing/Sky";
 import { useAuth } from "@/context/AuthContext";
+import { useHealth } from "@/hooks/useHealth";
+import { API_IS_LOCAL, OfflineError } from "@/lib/api";
 import Icon from "@/components/ui/Icon";
 
-const GLOW = {
-  backgroundImage: "radial-gradient(40rem 26rem at 85% 0%, rgb(59 75 219 / 0.45), transparent 65%)",
-};
+/** Shown while the API gives no answer: signing in cannot work, so say why before anyone types a password. */
+function ServerOff({ onBack }: { onBack: () => void }) {
+  // once the server is back, a failed try from before says nothing any more
+  useEffect(() => onBack, [onBack]);
+  return (
+    <div role="alert" className="mb-6 rounded-md bg-query-wash p-4 text-small text-query">
+      <p className="flex items-center gap-2 font-bold">
+        <Icon name="error" size={18} />
+        DocMind&apos;s server isn&apos;t answering
+      </p>
+      {API_IS_LOCAL ? (
+        <p className="mt-1 text-ink">
+          Open a terminal in the DocMind folder and run <code className="font-mono whitespace-nowrap">uv run python run_dev.py</code>. This message goes away once the
+          server is up.
+        </p>
+      ) : (
+        <p className="mt-1 text-ink">You can&apos;t sign in until it is back. This page keeps checking.</p>
+      )}
+    </div>
+  );
+}
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams?.get("redirect") || "/dashboard";
+  // only ever to a page of this site
+  const wanted = searchParams?.get("redirect") ?? "";
+  const redirectTarget = /^\/(?![/\\])/.test(wanted) ? wanted : "/dashboard";
 
   const { login, register, isLoading: authLoading, error: authError, clearError, isAuthenticated } = useAuth();
 
@@ -27,6 +49,12 @@ function LoginForm() {
   const [isRegisterMode, setIsRegisterMode] = useState(searchParams?.get("mode") === "register");
   const [localError, setLocalError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isOnline, checked, refresh } = useHealth(5000);
+  const serverOff = checked && !isOnline;
+  const forgetErrors = useCallback(() => {
+    setLocalError(null);
+    clearError();
+  }, [clearError]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -36,8 +64,7 @@ function LoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLocalError(null);
-    clearError();
+    forgetErrors();
     setIsSubmitting(true);
     try {
       if (isRegisterMode) {
@@ -48,6 +75,7 @@ function LoginForm() {
       router.push(redirectTarget);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : "Authentication failed");
+      if (err instanceof OfflineError) void refresh();
     } finally {
       setIsSubmitting(false);
     }
@@ -56,29 +84,24 @@ function LoginForm() {
   const displayError = localError || authError;
 
   return (
-    <div className="relative z-10 w-full max-w-md rounded-xl border border-rule bg-sheet p-8 shadow-lift sm:p-10">
-      {/* Header */}
-      <div className="text-center mb-8">
-        <div className="w-12 h-12 rounded-md overflow-hidden mx-auto mb-4 border border-ink/20">
-          <Image src="/logo.jpg" alt="DocMind Logo" width={48} height={48} className="w-full h-full object-cover" />
-        </div>
-        <h1 className="mb-2 font-display text-heading font-bold text-ink">{isRegisterMode ? "Create an account" : "Sign in to DocMind"}</h1>
+    <div className="w-full max-w-md rounded-xl bg-glass p-7 shadow-lift ring-1 ring-line/60 backdrop-blur-lg sm:p-10">
+      <h1 className="font-display text-heading font-semibold">{isRegisterMode ? "Create an account" : "Sign in to DocMind"}</h1>
+      <p className="mt-2 mb-8 text-body text-graphite">Ask a financial report a question; every figure in the answer is boxed on its page.</p>
 
-        <p className="text-small text-graphite">Ask a financial report a question; every figure in the answer is boxed on its page.</p>
-      </div>
-
-      {/* Error Banner */}
-      {displayError && (
-        <div role="alert" className="mb-6 p-3 rounded-md bg-query-wash border border-query/40 text-small text-query flex items-center gap-2">
-          <Icon name="error" size={18} />
-          <span>{displayError}</span>
-        </div>
+      {serverOff ? (
+        <ServerOff onBack={forgetErrors} />
+      ) : (
+        displayError && (
+          <p role="alert" className="mb-6 flex items-start gap-2 rounded-md bg-query-wash p-4 text-small text-query">
+            <Icon name="error" size={18} className="mt-0.5 shrink-0" />
+            {displayError}
+          </p>
+        )
       )}
 
-      {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="block text-small font-semibold text-ink mb-1.5">
+          <label htmlFor="login-email" className="mb-1.5 block text-small font-bold">
             Email address
           </label>
           <input
@@ -89,12 +112,12 @@ function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@company.com"
             autoComplete="email"
-            className="w-full bg-paper border border-line rounded-md px-4 py-3 text-small text-ink placeholder-graphite focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25 transition-all"
+            className="field"
           />
         </div>
 
         <div>
-          <label htmlFor="login-password" className="block text-small font-semibold text-ink mb-1.5">
+          <label htmlFor="login-password" className="mb-1.5 block text-small font-bold">
             Password
           </label>
           <div className="relative">
@@ -108,7 +131,7 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               autoComplete={isRegisterMode ? "new-password" : "current-password"}
-              className="w-full bg-paper border border-line rounded-md py-3 pl-4 pr-12 text-small text-ink placeholder-graphite focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
+              className="field pr-12"
             />
             <button
               type="button"
@@ -131,18 +154,13 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isSubmitting || authLoading}
-          className="mt-2 w-full rounded-full bg-brand px-4 py-3 text-body font-bold text-on-brand hover:bg-brand-strong disabled:opacity-50"
+          className="mt-2 h-13 w-full rounded-full bg-action px-4 text-body font-bold text-on-action hover:bg-action-strong disabled:opacity-50"
         >
           {isSubmitting ? (isRegisterMode ? "Creating your account…" : "Signing in…") : isRegisterMode ? "Create an account" : "Sign in"}
         </button>
       </form>
 
-      {/* Toggle Register / Login */}
-      <div className="relative flex items-center justify-center my-6">
-        <div className="w-full border-t border-rule" />
-      </div>
-
-      <p className="text-center text-small text-graphite">
+      <p className="mt-8 text-small text-graphite">
         {isRegisterMode ? (
           <>
             Already have an account?{" "}
@@ -150,8 +168,7 @@ function LoginForm() {
               type="button"
               onClick={() => {
                 setIsRegisterMode(false);
-                setLocalError(null);
-                clearError();
+                forgetErrors();
               }}
               className="font-bold text-brand underline underline-offset-2 hover:no-underline"
             >
@@ -165,8 +182,7 @@ function LoginForm() {
               type="button"
               onClick={() => {
                 setIsRegisterMode(true);
-                setLocalError(null);
-                clearError();
+                forgetErrors();
               }}
               className="font-bold text-brand underline underline-offset-2 hover:no-underline"
             >
@@ -175,7 +191,7 @@ function LoginForm() {
           </>
         )}
       </p>
-      <p className="mt-3 text-center text-small text-graphite">
+      <p className="mt-2 text-small text-graphite">
         Not ready to sign up?{" "}
         <Link href="/demo" className="font-bold text-brand underline underline-offset-2 hover:no-underline">
           See the demo
@@ -187,40 +203,29 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <>
+    <div className="dawn relative isolate flex min-h-dvh flex-col overflow-x-clip text-ink">
+      <Sky className="-z-10" />
       <Navbar />
 
-      <main className="grid min-h-screen pt-16 lg:grid-cols-2">
+      <main className="mx-auto grid w-full max-w-page flex-1 items-center gap-12 px-(--gutter) pt-28 pb-16 lg:grid-cols-2 lg:gap-20">
         {/* what an account gets you, beside the form on a wide screen */}
-        <aside className="night hidden flex-col justify-center px-12 py-16 lg:flex xl:px-20" style={GLOW}>
-          <h2 className="max-w-md font-display text-display font-bold text-on-night">Every answer comes with its page</h2>
-          <p className="mt-4 max-w-md text-lead text-on-night-muted">
+        <div className="hidden lg:block">
+          <h2 className="font-display text-display font-semibold">Every answer comes with its page</h2>
+          <p className="mt-4 max-w-md text-lead text-ink/85">
             Upload a report, ask in plain language, and open any number to see it highlighted where the report prints it.
           </p>
           <div className="mt-10 max-w-lg">
             <EvidenceSnippet />
           </div>
-          <ul className="mt-8 space-y-2 text-small text-on-night-muted">
-            {[
-              "Your reports are seen by your account only",
-              "Start with a sample report if you have none to hand",
-              "Pick the model and see what each answer cost",
-            ].map((t) => (
-              <li key={t} className="flex items-center gap-2">
-                <Icon name="check_circle" size={16} className="text-night-brand" />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </aside>
+        </div>
 
-        <div className="flex items-center justify-center bg-paper px-4 py-16">
+        <div className="flex justify-center lg:justify-end">
           <Suspense
             fallback={
-              <div className="flex items-center gap-2 text-graphite">
+              <p className="flex items-center gap-2 text-graphite">
                 <Icon name="progress_activity" className="animate-spin" />
-                <span>Loading the sign-in form…</span>
-              </div>
+                Loading the sign-in form…
+              </p>
             }
           >
             <LoginForm />
@@ -228,7 +233,7 @@ export default function LoginPage() {
         </div>
       </main>
 
-      <Footer />
-    </>
+      <FooterLinks />
+    </div>
   );
 }
