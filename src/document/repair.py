@@ -346,6 +346,29 @@ def _clean_crop(image, scale: float):
     return framed.filter(ImageFilter.SHARPEN)
 
 
+def _own_shading(crop, margin: int):
+    """The part of a crop inside its own column, when the next column is shaded another colour."""
+    import numpy as np
+
+    ink = np.asarray(_clean_crop(crop, 1.0))[20:-20, 20:-20]
+    solid = (ink < 170).mean(axis=0) > 0.8  # dark from top to bottom: a neighbour's shading, or a rule
+    middle = len(solid) // 2
+    left = max((i for i in range(middle) if solid[i]), default=None)
+    right = min((i for i in range(middle, len(solid)) if solid[i]), default=None)
+    x0 = 0 if left is None else left + margin
+    x1 = crop.width if right is None else right - margin + 1
+    return crop.crop((x0, 0, x1, crop.height)) if x1 - x0 >= 8 else None
+
+
+def _cut_off(ink, edge: int) -> bool:
+    """Does a figure run over the left or right end of the crop? (A rule drawn right across does not count.)"""
+    import numpy as np
+
+    dark = np.asarray(ink)[20:-20, 20:-20] < 128
+    dark = dark[dark.mean(axis=1) < 0.6]
+    return dark.size > 0 and max(dark[:, :edge].any(axis=1).mean(), dark[:, -edge:].any(axis=1).mean()) > 0.12
+
+
 def _read_figure(image) -> str | None:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
@@ -363,7 +386,8 @@ def _read_figure(image) -> str | None:
 def figure_reader(pdf_path: Path, page_no: int) -> Reader:
     """Read boxes of one page with Tesseract, one line of digits each.
 
-    Every box is read at two sizes; only a figure both agree on counts.
+    Every box is read at two sizes and with two margins; a figure counts when the
+    sizes agree on it and no other reading contradicts it.
     """
 
     def read(boxes: list[BBox]) -> list[str | None]:
@@ -379,15 +403,6 @@ def figure_reader(pdf_path: Path, page_no: int) -> Reader:
                 doc.close()
         k = dpi / 72
 
-        def cut_off(ink) -> bool:
-            """Does a figure run over the left or right end of the crop? (A rule drawn right across does not count.)"""
-            import numpy as np
-
-            dark = np.asarray(ink)[20:-20, 20:-20] < 128
-            dark = dark[dark.mean(axis=1) < 0.6]
-            edge = max(2, int(k))
-            return dark.size > 0 and max(dark[:, :edge].any(axis=1).mean(), dark[:, -edge:].any(axis=1).mean()) > 0.12
-
         def one(box: BBox) -> str | None:
             crop = picture.crop((
                 max(0, int((box.x0 - 3) * k)), max(0, int((box.top - 1.5) * k)),
@@ -395,11 +410,16 @@ def figure_reader(pdf_path: Path, page_no: int) -> Reader:
             ))
             if crop.width < 8 or crop.height < 8:
                 return None
-            ink = _clean_crop(crop, 1.0)
-            if cut_off(ink):
-                return None
-            first = _read_figure(ink)
-            return first if first and first == _read_figure(_clean_crop(crop, 0.6)) else None
+            readings = set()
+            for margin in (10, 3):
+                part = _own_shading(crop, margin)
+                if part is None:
+                    continue
+                ink = _clean_crop(part, 1.0)
+                first = None if _cut_off(ink, edge=max(2, int(k))) else _read_figure(ink)
+                if first and first == _read_figure(_clean_crop(part, 0.6)):
+                    readings.add(first)
+            return readings.pop() if len(readings) == 1 else None
 
         picture.load()
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:

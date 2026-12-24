@@ -248,6 +248,22 @@ def test_a_figure_cut_by_the_box_is_not_accepted(tmp_path):
     assert figure_reader(tmp_path / "scan.pdf", 1)(boxes) == ["78,802,498,176", None]
 
 
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="needs Tesseract")
+def test_the_next_columns_shading_is_not_part_of_a_figure(tmp_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    k = 200 / 72
+    picture = Image.new("RGB", (int(400 * k), int(80 * k)), (240, 225, 170))
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((int(150 * k), 0, int(170 * k), picture.height), fill=(120, 80, 150))  # another column begins
+    font = ImageFont.load_default(26)
+    draw.text((70 * k, 30 * k), "108,787.58", font=font, fill=(120, 95, 60))
+    b = draw.textbbox((70 * k, 30 * k), "108,787.58", font=font)
+    picture.save(tmp_path / "scan.pdf", "PDF", resolution=200)
+    box = BBox(x0=b[0] / k - 8, top=b[1] / k, x1=155, bottom=b[3] / k)
+    assert figure_reader(tmp_path / "scan.pdf", 1)([box]) == ["108,787.58"]
+
+
 def test_an_unreadable_figure_never_becomes_a_fact():
     page = _scan(["Mn Birr", "2013/14"], [["Net profit", UNREADABLE], ["Income", "17,797"]])
     model = DocumentModel(doc_id="d", file_name="s.pdf", sha256="s", page_count=1, pages=[page])
