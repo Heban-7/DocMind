@@ -144,7 +144,8 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
     ]
     pool = [(s, f) for s, f in pool if s >= threshold]
     if spec.unit:
-        pool = [(s, f) for s, f in pool if f.unit == spec.unit]
+        # a statement often prints no currency: asked for ETB, a figure without a unit still counts
+        pool = [(s, f) for s, f in pool if f.unit == spec.unit or (spec.unit != "%" and not f.unit)]
     if spec.column:
         pool = [(s, f) for s, f in pool if _norm(spec.column) in _norm(f.column_label)]
     pool.sort(key=lambda t: (-t[0], -t[1].confidence, t[1].page_number))

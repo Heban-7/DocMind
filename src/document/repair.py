@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from src.document.model import UNREADABLE, BBox, Block, BlockType, Page, Table, TableCell
-from src.document.text_layer import TextLayerPage, Word, _y_lines, text_in_box
+from src.document.text_layer import TextLayerPage, Word, _y_lines, join_words, text_in_box, words_by_cell
 from src.facts.numbers import find_numbers, looks_like_year, parse_cell
 
 logger = logging.getLogger("docmind.document")
@@ -119,43 +119,63 @@ def recover_labels(table: Table, blocks: list[Block], tl: TextLayerPage | None) 
 
 
 def split_run_together(table: Table, tl: TextLayerPage | None) -> Table:
-    """"3,896,676 1,685,836,104" in the last column, nothing in the one before: two cells, by where they stand."""
+    """Figures the engine left in the wrong cell go to the empty one of the column they stand in.
+
+    "3,896,676 1,685,836,104" in the last column with nothing in the one before; "Total assets
+    3,517,877,156" in the label column with nothing beside it.
+    """
     if tl is None or table.n_rows < 4:
         return table
     n_head = table.header_rows()
-    single = [c for c in table.cells if c.row >= n_head and c.bbox is not None and c.col_span == 1 and _is_figure(c.text)]
     edges: dict[int, float] = {}  # where a column's figures end (they are set flush right)
     for col in range(table.n_cols):
-        ends = [c.bbox.x1 for c in single if c.col == col]
+        ends = [c.bbox.x1 for c in table.cells
+                if c.col == col and c.row >= n_head and c.bbox is not None and c.col_span == 1 and _is_figure(c.text)]
         if len(ends) >= 3:
             edges[col] = statistics.median(ends)
-    if len(edges) < 2:
+    if not edges:
         return table
     filled = {(c.row, c.col) for c in table.cells if c.text.strip()}
+    own = words_by_cell(tl.words, [c.bbox for c in table.cells])
     cells: list[TableCell] = []
-    added: list[TableCell] = []
-    for c in table.cells:
-        words = [] if c.bbox is None or c.row < n_head or c.col not in edges or _LETTER.search(c.text) else [
-            w for w in tl.words if c.bbox.contains_point(w.cx, w.cy, 1.0) and _is_figure(w.text)
-        ]
-        if len(words) < 2 or " ".join(w.text for w in words) != c.text:
+    moved: list[TableCell] = []
+    for c, words in zip(table.cells, own):
+        out = [] if c.row < n_head or len(words) < 2 or join_words(words) != c.text else _strays(c, words, edges, filled)
+        if not out:
             cells.append(c)
             continue
-        home = [min(edges, key=lambda k: abs(edges[k] - w.x1)) for w in words]
-        free = [k for k in home if k != c.col]
-        far = any(abs(edges[k] - w.x1) > 25 for w, k in zip(words, home))
-        if far or c.col not in home or len(set(home)) != len(home) or any((c.row, k) in filled for k in free):
-            cells.append(c)
-            continue
-        for w, col in zip(words, home):
-            part = c.model_copy(update={"col": col, "text": w.text, "bbox": BBox(x0=w.x0, top=w.top, x1=w.x1, bottom=w.bottom)})
-            (cells if col == c.col else added).append(part)
+        stay = [w for w in words if not any(w is s for s, _ in out)]
+        cells.append(c.model_copy(update={"text": join_words(stay)}))
+        for w, col in out:
+            moved.append(c.model_copy(update={"col": col, "text": w.text, "is_header": False,
+                                              "bbox": BBox(x0=w.x0, top=w.top, x1=w.x1, bottom=w.bottom)}))
             filled.add((c.row, col))
-    if not added:
+    if not moved:
         return table
-    new = {(c.row, c.col) for c in added}
-    cells = [c for c in cells if (c.row, c.col) not in new] + added  # an empty cell may stand there already
+    new = {(c.row, c.col) for c in moved}
+    cells = [c for c in cells if (c.row, c.col) not in new] + moved  # an empty cell may stand there already
     return table.model_copy(update={"cells": sorted(cells, key=lambda c: (c.row, c.col))})
+
+
+def _strays(cell: TableCell, words: list[Word], edges: dict[int, float], filled: set[tuple[int, int]]) -> list[tuple[Word, int]]:
+    """The figures of a cell that stand in another, empty column: (word, that column)."""
+    if any(_LETTER.search(w.text) for w in words):  # a label: only amounts and dashes printed after its words
+        out = []
+        for w in words:
+            line = [o for o in words if abs(o.top - w.top) <= 3 and _LETTER.search(o.text)]
+            amount = re.search(r"\d,\d{3}", w.text) and _is_figure(w.text) or w.text in ("-", "–", "—")
+            if amount and all(o.x1 <= w.x0 for o in line):
+                col = min(edges, key=lambda k: abs(edges[k] - w.x1))
+                if col > cell.col and abs(edges[col] - w.x1) <= 25 and (cell.row, col) not in filled:
+                    out.append((w, col))
+        return out if len({k for _, k in out}) == len(out) else []
+    if cell.col not in edges or not all(_is_figure(w.text) for w in words):
+        return []
+    home = [min(edges, key=lambda k: abs(edges[k] - w.x1)) for w in words]
+    if any(abs(edges[k] - w.x1) > 25 for w, k in zip(words, home)) or cell.col not in home or len(set(home)) != len(home):
+        return []
+    out = [(w, k) for w, k in zip(words, home) if k != cell.col]
+    return [] if any((cell.row, k) in filled for _, k in out) else out
 
 
 # --- figures a scan could not read -------------------------------------------------------

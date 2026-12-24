@@ -346,7 +346,8 @@ class PgFactStore(_TenantBound):
              WHERE d.searchable AND f.value IS NOT NULL
                AND %(m)s <%% f.search_text
                AND (%(doc)s::uuid IS NULL OR f.document_id = %(doc)s::uuid)
-               AND (%(unit)s::text IS NULL OR f.unit = %(unit)s::text)
+               -- a statement often prints no currency: asked for ETB, a figure without a unit still counts
+               AND (%(unit)s::text IS NULL OR f.unit = %(unit)s::text OR (%(unit)s::text <> '%%' AND f.unit = ''))
                AND f.column_label ILIKE %(col)s
         """
 

@@ -88,6 +88,8 @@ def test_fiscal_years_and_like_columns_in_sql():
         FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"]), doc_id=doc
     )
     assert change.computed[0].value == pytest.approx(652_435_242)
+    in_birr = FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"], unit="ETB")
+    assert store.run_query(in_birr, doc_id=doc).computed[0].value == pytest.approx(652_435_242)  # the page prints no currency
     assert -15_202_692 not in [round(c.value) for c in change.computed]
 
 

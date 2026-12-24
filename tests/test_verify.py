@@ -100,7 +100,7 @@ def test_a_change_the_answer_derives_is_recomputed_from_its_two_figures():
     ok = verify_answer("POS rose from 9,689 [E1] to 11,760 [E2], an increase of 21.4%.", ev)
     assert ok.sentences[0].status == "supported" and ok.sentences[0].derived_numbers == ["21.4%"]
     wrong = verify_answer("POS rose from 9,689 [E1] to 11,760 [E2], an increase of 31.4%.", ev)
-    assert wrong.not_found and wrong.sentences[0].unsupported_numbers == ["31.4%"]
+    assert wrong.answer == "POS rose from 9,689 to 11,760 [E1][E2]."  # the two figures hold, the change does not
     diff = verify_answer("POS rose by 2,071 from 9,689 [E1] to 11,760 [E2].", ev)
     assert diff.sentences[0].status == "supported"
 
@@ -215,3 +215,22 @@ def test_a_refusal_that_names_the_figure_before_quoting_it():
 def test_a_name_with_an_apostrophe_is_the_name():
     assert scope_terms("What was Ethiopian Re's own premium in 2022/23?") == ["2022", "ethiopian"]
     assert missing_scope_terms("What were Ethio Telecom’s assets?", "ethio telecom total assets") == []
+
+
+def test_a_change_in_percentage_points_is_recomputed():
+    ev = ["Food | September- EFY 2017 = 19.6%", "Food | September- EFY 2018 = 12.1%"]
+    q = "How did food inflation change from September EFY2017 to September EFY2018?"
+    text = "Food inflation went from 19.6% [E1] to 12.1% [E2], a decrease of 7.5 percentage points [E1][E2]."
+    v = verify_answer(text, ev, question=q)
+    assert "7.5 percentage points" in v.answer and v.sentences[0].derived_numbers == ["7.5"]
+    v = verify_answer(text.replace("7.5", "8.5") + " This reflects better harvests across the country [E1].", ev, question=q)
+    assert "8.5" not in v.answer and "19.6%" in v.answer and "12.1%" in v.answer  # only the wrong clause goes
+
+
+def test_an_answer_left_without_the_asked_figure_is_not_an_answer():
+    ev = ["Food inflation was 12.1% in 2018, a clear improvement for households."]
+    said = "Food inflation fell by 44.4 points [E1]. This decline reflects a clear improvement for households [E1]."
+    v = verify_answer(said, ev, question="How much did food inflation change in 2018?")
+    assert v.not_found and "improvement" not in v.answer
+    v = verify_answer(said, ev, question="What does the report say about food inflation in 2018?")
+    assert not v.not_found and "improvement" in v.answer

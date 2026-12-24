@@ -160,6 +160,11 @@ def derived_change(n: Number, figures: list[Number]) -> bool:
     target = abs(n.value) * (1.0 if n.percent else n.scale)
     tol = 0.5 * (10 ** -_decimals(n)) * (1.0 if n.percent else n.scale) + 1e-9
     values = [f.value * f.scale for f in figures if not f.percent or n.percent]
+    # "from 19.6% to 12.1%, a decrease of 7.5 percentage points" (or "of 7.5%")
+    rates = [f.value for f in figures if f.percent]
+    points = 0.5 * 10 ** -_decimals(n) + 1e-9
+    if any(abs(abs(b - a) - abs(n.value)) <= points for i, a in enumerate(rates) for b in rates[i + 1:]):
+        return True
     for i, a in enumerate(values):
         for j, b in enumerate(values):
             if i == j:
@@ -502,6 +507,9 @@ def verify_answer(
     refusal = (answer or "").strip().lower().startswith(NOT_FOUND.lower())
 
     for sentence in split_sentences(answer):
+        if (shorter := _without_unsupported_clause(sentence, numbers, asked)) != sentence:
+            answer = answer.replace(sentence, shorter, 1)
+            sentence = shorter
         cited = [int(x) for x in CITE.findall(sentence)]
         valid = [c for c in cited if 1 <= c <= len(evidence)]
         check = SentenceCheck(text=sentence, cited=cited)
@@ -555,6 +563,8 @@ def verify_answer(
     kept = [c for c in checks if c.kept]
     removed = len(checks) - len(kept)
     facts_left = any(c.status == "supported" for c in kept)
+    if any(c.unsupported_numbers for c in checks) and not any(c.numbers for c in kept) and _ASKS_FIGURE.search(question or ""):
+        facts_left = False  # asked for a figure, and none of them held: what is left does not answer
     not_found = refusal or not facts_left
     if not_found and not refusal:
         reason = ", ".join(missing) if missing else "a statement the evidence supports"
@@ -580,6 +590,37 @@ def verify_answer(
         answer=kept_text, sentences=checks, cited=cited, removed=removed, not_found=not_found, missing_terms=missing,
         evidence_numbers=ev_numbers, evidence_claims=ev_claims,
     )
+
+
+_ASKS_FIGURE = re.compile(
+    r"\bhow (?:much|many)\b|\b(?:chang|increas|decreas|gr[eo]w|differen)\w*|\b(?:total|amount|number|rate|value|percentage) of\b",
+    re.IGNORECASE,
+)
+_CLAUSE = re.compile(r"[,;]\s+(?=[a-z])")
+
+
+def _without_unsupported_clause(sentence: str, evidence: list[EvidenceNumbers], asked: EvidenceNumbers) -> str:
+    """Cut ", a rise of 48%" when only that is not in the evidence, and keep the figures before it."""
+    body = strip_cites(sentence)
+    breaks = [m.start() for m in _CLAUSE.finditer(body)]
+    if not breaks:
+        return sentence
+    nums = claim_numbers(sentence)
+    held = [n for n in nums if any(ev.holds(n) for ev in evidence)]
+    wrong = [n.text for n in nums if n not in held and not asked.holds(n) and not derived_change(n, held)]
+    if not wrong or not held:
+        return sentence
+    ends = breaks[1:] + [len(body)]
+    clauses = [body[a:b] for a, b in zip(breaks, ends)]
+    main = body[: breaks[0]]
+    if any(w in main for w in wrong):
+        return sentence
+    keep = [c for c in clauses if not any(w in c for w in wrong)]
+    text = (main + "".join(keep)).rstrip(" .")
+    if not any(h.text in text for h in held):
+        return sentence
+    marks = "".join(f"[E{i}]" for i in dict.fromkeys(CITE.findall(sentence)))
+    return f"{text} {marks}." if marks else f"{text}."
 
 
 def body_of(sentence: str) -> str:

@@ -172,6 +172,40 @@ def test_figures_run_together_go_back_to_their_columns():
     assert split_run_together(table, tl).grid()[3] == ["3,896,676", "1,685,836,104"]
 
 
+def _statement(rows):
+    """Rows of (text, column, right edge) words; ``wide`` cells take every word given to their column."""
+    cells, words = [], []
+    for r, row in enumerate(rows):
+        for col, parts in row.items():
+            own = [Word(t, right - 5 * len(t), 16 * r, right, 16 * r + 8, 8.0, False) for t, right in parts]
+            words += own
+            cells.append(TableCell(row=r, col=col, text=" ".join(w.text for w in own), bbox=BBox(
+                x0=min(w.x0 for w in own), top=16 * r, x1=max(w.x1 for w in own), bottom=16 * r + 8)))
+    n_cols = max(c.col for c in cells) + 1
+    return Table(table_id="p1-t0", n_rows=len(rows), n_cols=n_cols, cells=cells), TextLayerPage(
+        words=words, lines=[], char_count=99, body_size=8.0, checks={})
+
+
+def test_an_amount_or_dash_in_the_label_goes_to_its_empty_column():
+    normal = [{0: [("Cash", 60)], 1: [(f"1,{i}00,200", 200)], 2: [(f"3,{i}00,000", 300)]} for i in range(3)]
+    table, tl = _statement(normal + [
+        {0: [("Balance", 60), ("2023", 90), ("1,617,682,246", 200)], 2: [("9,973,000", 300)]},
+        {0: [("Retrocession", 70), ("-", 190)], 2: [("452,784", 300)]},
+        {0: [("Laptop,", 60), ("16", 75), ("GB", 90)], 2: [("452,784", 300)]},
+    ])
+    grid = split_run_together(table, tl).grid()
+    assert grid[3] == ["Balance 2023", "1,617,682,246", "9,973,000"]
+    assert grid[4] == ["Retrocession", "-", "452,784"]
+    assert grid[5] == ["Laptop, 16 GB", "", "452,784"] and grid[0] == table.grid()[0]
+
+
+def test_two_figures_around_a_cell_that_has_its_own():
+    normal = [{0: [("Cash", 60)], 1: [("1,100,200", 200)], 2: [("55,000", 300)], 3: [("3,100,000", 400)]} for _ in range(3)]
+    table, tl = _statement(normal + [
+        {0: [("Total", 60)], 1: [("46,021,291", 200), ("49,728,302", 400)], 2: [("3,707,011", 300)]}])
+    assert split_run_together(table, tl).grid()[3] == ["Total", "46,021,291", "3,707,011", "49,728,302"]
+
+
 def test_an_invented_minus_goes_when_the_amount_stands_without_it_elsewhere():
     highlights = _scan(["Mn Birr", "2013/14"], [["Net profit", "- 6,890"], ["Loss abroad", "- 1,250"], ["Growth", "- 27"], ["Fees", "- 3,333"]])
     statement = _scan(["Birr", "2014"], [["Profit for the year", "6,889,699,330"], ["Loss abroad", "(1,250,300,111)"]], number=2)

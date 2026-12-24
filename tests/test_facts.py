@@ -311,3 +311,9 @@ def test_a_change_between_two_rows_of_a_table_with_periods_down_the_side():
     assert out.computed[0].value == pytest.approx(-7.5) and out.facts[0].metric == "Food"
     looked = store.run_query(FactQuery(op="lookup", metric="food inflation", periods=["August EFY2018"]), doc_id="d")
     assert 12.8 in [f.value for f in looked.facts]
+
+
+def test_a_currency_in_the_question_also_finds_figures_printed_without_one():
+    q = FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"], unit="ETB")
+    assert [c.value for c in _segment_store().run_query(q, doc_id="d").computed] == [652_435_242]
+    assert not _segment_store().run_query(q.model_copy(update={"unit": "%"}), doc_id="d").computed
