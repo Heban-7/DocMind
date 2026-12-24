@@ -79,15 +79,26 @@ class _Interpreter(PDFPageInterpreter):
 
 class _Device(PDFPageAggregatorWithMarkedContent):
     clip: Rect | None = None  # in force for the text being drawn
+    form: Rect | None = None  # the box of the form being drawn: it shows nothing beyond it
     hidden = 0  # characters left out
+
+    def begin_figure(self, name, bbox, matrix) -> None:
+        super().begin_figure(name, bbox, matrix)
+        self.cur_item.outer = self.form
+        # A PDF gives two opposite corners, in any order. pdfminer's own box takes them for
+        # corner, width and height: [0, 842, 595, 0], a whole page, comes out with no height.
+        x0, y0, x1, y1 = bbox
+        corners = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+        self.form = _intersect(self.form, apply_matrix_rect(self.cur_item.matrix, corners))
+
+    def end_figure(self, name) -> None:
+        self.form = self.cur_item.outer
+        super().end_figure(name)
 
     def render_char(self, *args, **kwargs) -> float:
         advance = super().render_char(*args, **kwargs)
         char = self.cur_item._objs[-1]
-        clip = self.clip
-        if self._stack:  # inside a form, which shows nothing beyond its own box
-            clip = _intersect(clip, self.cur_item.bbox)
-        if _hidden(char.bbox, clip):
+        if _hidden(char.bbox, _intersect(self.clip, self.form)):
             self.cur_item._objs.pop()
             self.hidden += bool(char.get_text().strip())
         return advance

@@ -77,6 +77,36 @@ def test_clips_nest_and_forms_keep_the_clip_they_are_placed_in(tmp_path):
     assert text.split() == ["Bothclips", "Stamp"]
 
 
+@pytest.mark.parametrize("box", [(0, 0, 400, 500), (0, 500, 400, 0), (400, 0, 0, 500)])
+def test_a_form_box_may_name_its_corners_in_any_order(tmp_path, box):
+    """Running headers of real reports sit in a form with the box [0, height, width, 0]."""
+
+    def draw(c):
+        c.beginForm("header", *box)
+        c.setFont("Helvetica", 11)
+        c.drawString(50, 480, "Annual report")
+        c.drawString(50, 20, "Page 24")
+        c.endForm()
+        c.doForm("header")
+
+    assert _text(_draw(tmp_path / "f.pdf", draw)) == ("Annual report Page 24", 0)
+
+
+def test_a_form_box_away_from_the_corner_follows_the_scale_it_is_placed_at(tmp_path):
+    def draw(c):
+        c.beginForm("chart", 200, 600, 460, 700)  # drawn at half size: x 100 to 230, y 300 to 350
+        c.setFont("Helvetica", 20)
+        c.drawString(210, 610, "22.1")
+        c.drawString(210, 400, "Below")
+        c.endForm()
+        c.saveState()
+        c.scale(0.5, 0.5)
+        c.doForm("chart")
+        c.restoreState()
+
+    assert _text(_draw(tmp_path / "g.pdf", draw)) == ("22.1", 5)
+
+
 def test_text_outside_the_crop_box_is_left_out(tmp_path):
     def draw(c):
         c.drawString(100, 250, "Shown")
