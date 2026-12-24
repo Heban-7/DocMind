@@ -140,14 +140,30 @@ def test_a_space_after_the_comma_is_closed_without_reading_again():
     assert [r[1] for r in tables[0].grid()][1:3] == ["2,578,186,630", "10,539,959,203"]
 
 
-def test_specks_and_misread_separators_are_cleaned_and_full_amounts_kept():
-    page = _scan(["", "2021"], [
-        ["Cash", "_33,085.405"], ["Loans", "7:127,568"], ["Other", "5;738,040"], ["Equity", "11,527,708 $$ 1,527,708 |"],
-        ["Tax", "51."], ["Fees", "| 3561"], ["Total", "46,021,291"]])
+MARKED = [
+    # text on the scan's first reading, what may stand there when the second reading sees nothing
+    ("_33,085.405", "33,085,405"), ("| 9,949 |", "9,949"), ("7:127,568", "7,127,568"), ("5;738,040", "5,738,040"),
+    ("{47,980}", "(47,980)"), ("11,527,708 $$ 1,527,708 |", "11,527,708 $$ 1,527,708 |"),
+    ("76,864,", UNREADABLE), ("1,522.", UNREADABLE), ("$2,091,313", UNREADABLE), ("§,211,996,905", UNREADABLE),
+    ("1:300", UNREADABLE), (", 496,557", UNREADABLE), ("51.", UNREADABLE), ("| 3561", UNREADABLE),
+]
+
+
+def test_a_mark_that_touches_the_digits_is_never_just_removed():
+    clean = [["Cash", "46,021,291"], ["Loans", "1,204,993"], ["Fees", "12,870,111"], ["Tax", "9,410,225"]]
+    page = _scan(["", "Birr'000"], [["Row", text] for text, _ in MARKED] + clean)
     tables, looked = second_look(page.tables, lambda boxes: [None] * len(boxes))
-    assert [r[1] for r in tables[0].grid()][1:] == [
-        "33,085,405", "7,127,568", "5,738,040", "11,527,708 $$ 1,527,708 |", UNREADABLE, UNREADABLE, "46,021,291"]
-    assert looked["figures_unreadable"] == 3
+    assert [r[1] for r in tables[0].grid()][1:] == [kept for _, kept in MARKED] + [r[1] for r in clean]
+    assert looked == {"figures_read_again": 0, "figures_unreadable": 9}  # with the one kept as it was read
+    tables, _ = second_look(page.tables, lambda boxes: ["76,864,454"] * len(boxes))
+    assert {r[1] for r in tables[0].grid()[1:15]} == {"76,864,454"}  # the second reading comes first
+
+
+def test_a_dollar_sign_stays_where_the_table_prints_dollars():
+    rows = [["Hosting", "$1,200.00"], ["Support", "300.00"], ["Travel", "80.00"], ["Fees", "10.00"], ["Total", "$1,590.00"]]
+    for head in ("Amount", "Amount (USD)"):
+        page = _scan(["", head], rows)
+        assert second_look(page.tables, lambda boxes: ["51,200.00"] * len(boxes)) == (page.tables, {})
 
 
 def test_a_figure_without_its_commas_is_read_again():

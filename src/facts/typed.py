@@ -181,6 +181,24 @@ def _is_note_number(first: Number, second: Number, column: str) -> bool:
     )
 
 
+_NOTE_COLUMN = re.compile(r"^\W*(?:notes?|ማስታወሻ)(?:\s*(?:no|ref)\.?)?\W*$", re.IGNORECASE)
+
+
+def _sure_amounts(text: str, found: list[Number]) -> list[Number]:
+    """What a scanned cell with several amounts and debris really states.
+
+    "11,527,708 $$ 1,527,708 |" is one amount read twice. "5,304,066 6,534,77;" holds two
+    rows, one of them cut: neither is a figure of this row for sure.
+    """
+    rest = text
+    for x in found:
+        rest = rest.replace(x.text, " ", 1)
+    if not rest.strip() or re.search(r"[^\W\d_]{3,}", rest):
+        return found  # clean, or a sentence
+    digits = [re.sub(r"\D", "", x.text) for x in found]
+    return found[:1] if len(digits[0]) >= 4 and all(len(d) <= 3 or d in digits[0] for d in digits[1:]) else []
+
+
 _RATIO = re.compile(r"\b(?:ratios?|margin|return on|yield|times|solvency)\b", re.IGNORECASE)
 _COUNT = re.compile(r"\b(?:number of|no\.? of|staff strength|headcount)\b", re.IGNORECASE)
 
@@ -243,6 +261,8 @@ def facts_from_table(
                     cells.extend((c, x, 0.7) for x in inline)
                 continue
             n = parse_cell(text)
+            if n is not None and c < len(labels) and _NOTE_COLUMN.match(labels[c]) and 0 < n.value < 100:
+                continue  # "Notes | 5" points to a note
             if n is not None:
                 cells.append((c, n, 1.0))
             elif any(ch.isdigit() for ch in text):
@@ -251,6 +271,8 @@ def facts_from_table(
                 if len(found) > 1 and c < len(labels) and _is_note_number(found[0], found[1], labels[c]):
                     cells.append((c, found[1], 1.0))  # "20 1,921,821,990": the note's number, then the amount
                     found = found[2:]
+                if page.quality.engine == "ocr" and len(found) > 1:
+                    found = _sure_amounts(text, found)
                 cells.extend((c, x, 0.7) for x in found)
         if not cells:
             if label:

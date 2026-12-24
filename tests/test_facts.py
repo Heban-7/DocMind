@@ -234,12 +234,12 @@ def test_a_lone_year_finds_the_fiscal_year_that_ended_in_it():
     assert -300 in [f.value for f in looked.facts]
 
 
-def _table_facts(rows, title=""):
+def _table_facts(rows, title="", engine="docling"):
     cells = [_cell(r, c, t, header=(r == 0)) for r, row in enumerate(rows) for c, t in enumerate(row)]
     table = Table(table_id="p1-t0", n_rows=len(rows), n_cols=len(rows[0]), cells=cells)
     blocks = [Block(block_id="p1-b0", type=BlockType.TEXT, text=title), Block(block_id="p1-b1", type=BlockType.TABLE, text="p1-t0")]
     page = Page(number=1, width=600, height=800, tables=[table], blocks=blocks if title else blocks[1:],
-                quality=PageQuality(engine="docling", confidence=0.9))
+                quality=PageQuality(engine=engine, confidence=0.9))
     model = DocumentModel(doc_id="d", file_name="r.pdf", sha256="s", page_count=1, pages=[page])
     return [f for f in facts_from_model(model, doc_id="d") if f.source == "table"]
 
@@ -332,3 +332,14 @@ def test_a_span_of_months_and_a_bare_month_have_no_period_of_their_own():
     store.replace_doc_facts("d", facts)
     looked = store.run_query(FactQuery(op="lookup", metric="general inflation", periods=["June EFY2016"]), doc_id="d")
     assert looked.facts[0].value == 19.9
+
+
+def test_a_note_number_and_the_debris_of_a_scan_are_no_figures():
+    rows = [
+        ["", "Notes", "30 June 2021"],
+        ["Revenue from contracts with customers", "5", "55,499,196"],
+        ["Total equity", "", "11,527,708 $$ 1,527,708 |"],
+        ["Cash and cash equivalents", "", "33,087,090 1,68:"],
+        ["Trade payables Lease liabilities", "", "5,304,066 6,534,77;"],
+    ]
+    assert [f.value for f in _table_facts(rows, "Birr'000", engine="ocr")] == [55499196, 11527708, 33087090]

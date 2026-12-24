@@ -25,7 +25,7 @@ from pathlib import Path
 
 from src.document.model import UNREADABLE, BBox, Block, BlockType, Page, Table, TableCell
 from src.document.text_layer import TextLayerPage, Word, _y_lines, join_words, text_in_box, words_by_cell
-from src.facts.numbers import find_numbers, looks_like_year, parse_cell
+from src.facts.numbers import find_numbers, looks_like_year, parse_cell, scale_and_currency
 
 logger = logging.getLogger("docmind.document")
 
@@ -261,7 +261,7 @@ def _misprinted(text: str, style: tuple[bool, bool]) -> bool:
 
 
 def _column_style(table: Table, col: int, n_head: int) -> tuple[bool, bool]:
-    texts = [_tidy(c.text) or c.text for c in table.cells if c.col == col and c.row >= n_head]
+    texts = [_tidy(c.text) or _marks_off(c.text) or c.text for c in table.cells if c.col == col and c.row >= n_head]
     figures = [t for t in texts if _is_figure(t)]
     big = [t for t in figures if len(re.sub(r"\D", "", t.split(".")[0])) >= 4]
     grouped = sum(1 for t in big if re.search(r"\d,\d{3}", t))
@@ -269,33 +269,55 @@ def _column_style(table: Table, col: int, n_head: int) -> tuple[bool, bool]:
     return grouped >= 3 and grouped >= 0.6 * len(big), long >= 5 and long >= 0.8 * len(figures)
 
 
-def _specks_off(text: str) -> str:
-    """Without the marks a scan leaves beside a figure: "| 9,949 |", "_33,085"."""
-    return re.sub(r"^[^\w(+\-–—]+|^_+|[^\w)%]+$|_+$", "", text.strip())
-
-
 def _tidy(text: str) -> str | None:
     """The figure when only its separators were misread: "2,578, 186,630", "(5.083,478,749)"."""
-    t = _specks_off(text)
-    t = re.sub(r"(?<=\d)([.,:;])\s+(?=\d{3}(?!\d))", r"\1", t)
-    if re.fullmatch(r"\(?-?\d{1,3}(?:[.,:;]\d{3})+\)?", t) and re.search(r"[:;]", t):
-        t = re.sub(r"[.:;]", ",", t)  # "7:127,568"
+    t = re.sub(r"(?<=\d)([.,:;])\s+(?=\d{3}(?!\d))", r"\1", text.strip())
     if "." in t and _POINT_FOR_COMMA.match(t):
         t = t.replace(".", ",")
-    # without groups of three to vouch for it ("| 3561", "51."), the cell is read again instead
-    return t if t != text.strip() and _is_figure(t) and re.search(r"\d,\d{3}", t) else None
+    return t if t != text.strip() and _is_figure(t) else None
 
 
-def _long_figure(text: str) -> bool:
-    """Does the debris hold an amount printed in full ("11,527,708 $$ 1,527,708 |")? No debris looks like that."""
-    if re.search(r"(?<![\d,.])\d{1,3}(?:,\d{3}){2,}(?![\d,])", text):
-        return True
-    found = [n for n in find_numbers(text) if not looks_like_year(n)]
-    return len(found) == 1 and len(re.sub(r"\D", "", found[0].text)) >= 4
+_BRACKETS = str.maketrans("{[]}", "(())")
+_MARK = r"(?:[^\w\s()+%.,:;\-–—]|_)+"
+
+
+def _marks_off(text: str) -> str | None:
+    """The figure among marks that cannot be a part of it: "| 9,949 |", "_33,085,405", "7:127,568", "{47,980}".
+
+    A mark that touches the digits is most often a misread digit or the place where the
+    figure was cut ("$2,091,313" for 32,091,313, "11,496," for 11,496,557): None.
+    """
+    t = re.sub(rf"^(?:{_MARK}\s+)+|(?:\s+{_MARK})+$|^_+", "", text.strip().translate(_BRACKETS)).strip()
+    t = _tidy(t) or t
+    if re.fullmatch(r"\(?-?\d{1,3}(?:[.,:;]\d{3}){2,}\)?", t):
+        t = re.sub(r"[.:;]", ",", t)
+    return t if _FIGURE.fullmatch(t) and _is_figure(t) and len(re.sub(r"\D", "", t)) >= 4 else None
+
+
+def _amount_apart(text: str) -> bool:
+    """Does an amount stand on its own between the debris ("11,527,708 $$ 1,527,708 |")? Not in ", 496,557": it was cut."""
+    if re.search(r"(?:^|\s)[.,:;]+(?:\s|$)", text.strip()):
+        return False
+    return any(_FIGURE.fullmatch(w) and len(re.sub(r"\D", "", w)) >= 4 and not looks_like_year(n)
+               for w in text.split() if (n := parse_cell(w)) is not None)
+
+
+def _false_signs(table: Table, n_head: int) -> set[int]:
+    """Cells whose "$" is a misread digit: the only one in a table of figures without, or in one of another currency."""
+    figures = [(i, c, parse_cell(c.text)) for i, c in enumerate(table.cells) if c.row >= n_head]
+    signed = [(i, c, n) for i, c, n in figures if n is not None and c.text.strip()[0] in "$£€"]
+    if not signed:
+        return set()
+    named = scale_and_currency(" ".join([table.caption, *(c.text for c in table.cells if c.row < n_head)]))[1]
+    return {
+        i for i, c, n in signed
+        if (n.currency != named if named else len(signed) == 1)
+        and sum(1 for _, o, m in figures if o.col == c.col and m is not None and not m.currency) >= 3
+    }
 
 
 def _expects_point(cell: TableCell, table: Table) -> bool:
-    if re.search(r"\d\.\d", cell.text):
+    if re.search(r"\d\.\d", _marks_off(cell.text) or cell.text):
         return True
     column = [c.text for c in table.cells if c.col == cell.col and c is not cell and _is_figure(c.text)]
     return sum(1 for t in column if re.search(r"\d\.\d", t)) > 0.5 * len(column)
@@ -305,7 +327,7 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
     """Read the doubtful figures of a scanned page again, one cell at a time."""
     targets: list[tuple[int, int, BBox]] = []  # table, cell, where to look
     fixes: dict[tuple[int, int], str] = {}
-    misprints: set[tuple[int, int]] = set()
+    otherwise: dict[tuple[int, int], str] = {}
     for ti, table in enumerate(page_tables):
         columns = _figure_columns(table)
         if not columns:
@@ -316,6 +338,7 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
             boxes = [c.bbox for c in table.cells if c.col == col and c.col_span == 1 and c.row >= n_head and c.bbox]
             if boxes:
                 spans[col] = (min(b.x0 for b in boxes), max(b.x1 for b in boxes))
+        signs = _false_signs(table, n_head)
         styles = {col: _column_style(table, col, n_head) for col in columns}
         rows: dict[int, list[TableCell]] = {}
         for c in table.cells:
@@ -333,11 +356,17 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
             if tidy := _tidy(c.text):
                 fixes[ti, ci] = tidy
                 continue
-            wrong = _misprinted(_specks_off(c.text), styles[c.col])
-            if c.bbox is None or not (_doubtful(c.text) or wrong):
+            half = c.text.count("(") != c.text.count(")") and not _LETTER.search(c.text)  # "(908,398,896": a minus half read
+            wrong = ci in signs or _misprinted(c.text, styles[c.col])
+            if c.bbox is None or not (_doubtful(c.text) or wrong or half):
                 continue
-            if wrong:
-                misprints.add((ti, ci))
+            # What stands there if the second look sees nothing: a clean figure, the debris
+            # when an amount stands in it, else a plain "not readable".
+            clean = None if ci in signs else _marks_off(c.text)
+            if wrong or (clean and _misprinted(clean, styles[c.col])):
+                otherwise[ti, ci] = UNREADABLE
+            else:
+                otherwise[ti, ci] = clean or (c.text if half or _amount_apart(c.text) else UNREADABLE)
             # The engine's box may hold only part of the figure: look as far as the next cells
             # and the next columns begin.
             x0, x1 = spans.get(c.col, (c.bbox.x0, c.bbox.x1))
@@ -368,9 +397,8 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
         else:
             if _has_words(c.text):
                 continue
-            lost += 1
-            if not _long_figure(c.text) or (ti, ci) in misprints:
-                out[ti].cells[ci] = c.model_copy(update={"text": UNREADABLE})
+            lost += otherwise[ti, ci] in (UNREADABLE, c.text)
+            out[ti].cells[ci] = c.model_copy(update={"text": otherwise[ti, ci]})
     return out, {"figures_read_again": found, "figures_unreadable": lost}
 
 

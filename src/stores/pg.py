@@ -142,20 +142,20 @@ class PgChunkStore(_TenantBound):
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
                  ORDER BY c.embedding <=> %(v)s::vector LIMIT %(n)s
             ), kw AS (
-                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC) AS r
+                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id) AS r
                   FROM chunks c JOIN documents d ON d.id = c.document_id,
                        to_tsquery('english', %(tsq)s) q
                  WHERE %(has_t)s AND d.searchable AND c.tsv @@ q
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
-                 ORDER BY ts_rank_cd(c.tsv, q) DESC LIMIT %(n)s
+                 ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id LIMIT %(n)s
             ), ph AS (
                 -- a label the question quotes ("Government Bond") is a third vote
-                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC) AS r
+                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id) AS r
                   FROM chunks c JOIN documents d ON d.id = c.document_id,
                        to_tsquery('english', %(ph)s) q
                  WHERE %(has_p)s AND d.searchable AND c.tsv @@ q
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
-                 ORDER BY ts_rank_cd(c.tsv, q) DESC LIMIT %(n)s
+                 ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id LIMIT %(n)s
             ), fused AS (
                 SELECT id, sum(1.0 / (60 + r)) AS score
                   FROM (SELECT * FROM vec UNION ALL SELECT * FROM kw UNION ALL SELECT * FROM ph) x GROUP BY id
@@ -387,7 +387,8 @@ class PgFactStore(_TenantBound):
                               (a.table_id <> '' AND a.table_id = b.table_id) DESC,
                               a.ws + b.ws DESC,
                               -- "Food" before "Non-Food" for "food inflation"
-                              word_similarity(lower(a.metric), %(m)s) DESC, a.confidence + b.confidence DESC, a.page_number
+                              word_similarity(lower(a.metric), %(m)s) DESC, a.confidence + b.confidence DESC, a.page_number,
+                              a.table_id, a.row_index, a.col_index, b.col_index
                      LIMIT 40
                     """,
                     params,
@@ -420,7 +421,8 @@ class PgFactStore(_TenantBound):
             params["limit"] = spec.limit
             ranked = conn.execute(
                 f"WITH c AS ({candidates}) SELECT * FROM c {where}"
-                f" ORDER BY ws DESC, {asked_first}confidence DESC, page_number LIMIT %(limit)s",
+                f" ORDER BY ws DESC, {asked_first}confidence DESC, page_number,"
+                " table_id = '', table_id, row_index, col_index LIMIT %(limit)s",
                 params,
             ).fetchall()
             facts = [_fact_from_row(r) for r in ranked]

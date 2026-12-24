@@ -136,6 +136,11 @@ def comparable(a: FactRecord, b: FactRecord) -> bool:
     return column_kind(a.column_label) == column_kind(b.column_label)
 
 
+def _place(f: FactRecord) -> tuple:
+    """Where a figure stands on its page, so that equal matches always come in the same order."""
+    return not f.table_id, f.table_id, f.row_index or 0, f.col_index or 0
+
+
 def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | None = None, threshold: float = 0.45) -> FactQueryResult:
     pool = [
         (word_similarity(spec.metric, search_text(f)), f)
@@ -148,7 +153,7 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
         pool = [(s, f) for s, f in pool if f.unit == spec.unit or (spec.unit != "%" and not f.unit)]
     if spec.column:
         pool = [(s, f) for s, f in pool if _norm(spec.column) in _norm(f.column_label)]
-    pool.sort(key=lambda t: (-t[0], -t[1].confidence, t[1].page_number))
+    pool.sort(key=lambda t: (-t[0], -t[1].confidence, t[1].page_number, *_place(t[1])))
 
     if spec.op in CHANGE_OPS:
         p1, p2 = spec.periods
@@ -185,6 +190,7 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
         pool = [(s, f) for s, f in pool if any(period_matches(f, p) for p in spec.periods)]
         pool.sort(key=lambda t: (
             -t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -t[1].confidence, t[1].page_number,
+            *_place(t[1]),
         ))
     if spec.op in COLUMN_OPS and pool:
         best = pool[0][1]
