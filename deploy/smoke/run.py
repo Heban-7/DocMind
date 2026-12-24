@@ -115,7 +115,9 @@ def wait_ready(seconds: int) -> None:
 def memory() -> None:
     print("\nmemory (now, highest):")
     for service in ("api", "worker", "db", "caddy", "backup"):
-        numbers = compose("exec", "-T", service, "cat", "/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.peak", check=False).split()
+        new = "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak"
+        old = "cat /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.max_usage_in_bytes"
+        numbers = compose("exec", "-T", service, "sh", "-c", f"{new} 2>/dev/null || {old}", check=False).split()
         print(f"  {service:8}" + "  ".join(f"{int(n) / 1024**2:7.0f} MB" for n in numbers))
 
 
@@ -150,7 +152,10 @@ def use_it() -> None:
     check("one visitor cannot make many accounts, whatever address they claim", codes == [201] * 4 + [429] * 2, codes)
     codes = [call("POST", "/api/auth/login", body={**who, "password": "wrong"})[0] for _ in range(11)]
     check("nor guess passwords", codes == [401] * 10 + [429], codes)
-    status, _, _ = call("POST", "/upload", token=token, body=b"x" * (56 * 1024 * 1024), headers={"Content-Type": "multipart/form-data; boundary=x"})
+    try:
+        status = call("POST", "/upload", token=token, body=b"x" * (56 * 1024 * 1024), headers={"Content-Type": "multipart/form-data; boundary=x"})[0]
+    except OSError:  # Caddy hangs up as soon as it sees the size
+        status = 413
     check("a file that is too large is refused", status in (400, 413), status)
 
     print(compose("exec", "-T", "backup", "sh", "/backup.sh", "now").decode().strip())

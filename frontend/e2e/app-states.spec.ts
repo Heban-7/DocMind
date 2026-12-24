@@ -244,3 +244,22 @@ for (const size of [PHONE, WIDE]) {
     if (size === WIDE) await expect(page.getByText("No reports yet")).toBeVisible();
   });
 }
+
+test("a file over the size limit is refused before it is sent", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  let sent = 0;
+  await page.route(`${API}/upload`, (route) => {
+    sent += 1;
+    return reply(route, report, 202);
+  });
+  await open(page, "/dashboard", WIDE);
+  // a File says it is large without the test sending 51 MB to the browser
+  await page.evaluate(() => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, "size")!;
+    Object.defineProperty(Blob.prototype, "size", { get() { return this instanceof File ? 51 * 1024 * 1024 : size.get!.call(this); } });
+  });
+  await page.locator('input[type="file"]').first().setInputFiles(PDF);
+  await expect(page.getByText("sample-annual-report.pdf is 51 MB. The largest PDF DocMind takes is 50 MB.").first()).toBeVisible();
+  expect(sent).toBe(0);
+});

@@ -208,7 +208,13 @@ export async function checkHealth(): Promise<HealthResponse> {
 }
 
 /* ─── Upload ─── */
+/** The server's own limit (DOCMIND_MAX_UPLOAD_MB). It hangs up on a larger file, which looks like being offline. */
+const MAX_UPLOAD_MB = 50;
+
 export async function uploadDocument(file: File): Promise<UploadResponse> {
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+    throw new ApiError(`${file.name} is ${Math.ceil(file.size / 1024 ** 2)} MB. The largest PDF DocMind takes is ${MAX_UPLOAD_MB} MB.`, 413);
+  }
   const formData = new FormData();
   formData.append("file", file);
 

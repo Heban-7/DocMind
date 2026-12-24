@@ -28,9 +28,11 @@ main() {
     exec 9>.update.lock
     flock -n 9 || { log "another update is running"; exit 0; }
 
-    local image old new commit
+    local image old new commit back=""
     image=$(docker compose config --images | grep docmind | head -1)
     old=$(docker inspect -f '{{.Image}}' "$(docker compose ps -q api)" 2>/dev/null || true) # the one that runs now
+    # named before the download takes its name away: Docker may drop an image without one
+    if [ -n "$old" ] && docker tag "$old" docmind:previous 2>/dev/null; then back=docmind:previous; fi
     if ! docker compose pull -q api 2>/dev/null; then
         log "$image cannot be downloaded, so nothing was updated. To build it here instead:"
         log "git pull && cd deploy && docker compose build api && docker compose up -d"
@@ -39,12 +41,11 @@ main() {
     new=$(docker image inspect -f '{{.Id}}' "$image")
     [ "$new" != "$old" ] || exit 0
     if [ "$new" = "$(cat .bad-image 2>/dev/null || true)" ]; then
-        [ -z "$old" ] || docker tag "$old" "$image" # it failed before: wait for the next one
+        [ -z "$back" ] || docker tag "$back" "$image" # it failed before: wait for the next one
         exit 0
     fi
 
     log "new version: $new"
-    [ -z "$old" ] || docker tag "$old" docmind:previous
     docker compose exec -T backup sh /backup.sh now
     # the settings in deploy/ belong to the same commit as the image
     commit=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
@@ -52,8 +53,7 @@ main() {
         repo fetch -q origin main
         repo merge -q --ff-only "$commit" || log "the files here were changed by hand, so they stay as they are"
     fi
-    docker compose up -d --remove-orphans
-    if healthy; then
+    if docker compose up -d --remove-orphans && healthy; then
         rm -f .bad-image
         docker image prune -f >/dev/null
         log "updated"
@@ -61,8 +61,8 @@ main() {
     fi
     docker compose logs --tail 40 api worker || true
     echo "$new" >.bad-image
-    if [ -n "$old" ]; then
-        docker tag docmind:previous "$image"
+    if [ -n "$back" ]; then
+        docker tag "$back" "$image"
         docker compose up -d
         log "the new version did not come up; went back to the one before"
     fi

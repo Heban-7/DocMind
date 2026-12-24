@@ -1,4 +1,4 @@
-"""Only for deploy/smoke/run.py: answers /v1/embeddings with vectors that cost nothing."""
+"""Only for deploy/smoke/run.py: answers /v1/embeddings with vectors that cost nothing, and refuses the rest."""
 
 import json
 import zlib
@@ -8,6 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if "input" not in asked:
+            self.send_error(400, "Only embeddings here")
+            return
         rows = []
         for i, text in enumerate(asked["input"]):
             vector = [0.0] * 1536
