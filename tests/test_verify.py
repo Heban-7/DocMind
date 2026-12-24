@@ -133,6 +133,16 @@ def test_a_refusal_that_quotes_what_was_asked_becomes_the_answer():
     assert "219,014,151" in (undo_refusal("What was the profit before tax in 2022/23?", refusal) or "")
 
 
+def test_a_change_called_not_found_and_then_given_is_the_answer():
+    q = "According to the annual report, by what percentage did “Commercial Bank of Eth” change from 2018 to 2019?"
+    refusal = ('Not found in the document: percentage change for "Commercial Bank of Eth" from 2018 to 2019. '
+               "It reports {} [E1]")
+    assert undo_refusal(q, refusal.format("-61.28% instead for the same period based on the computed data.")) == (
+        'The document reports percentage change for "Commercial Bank of Eth" from 2018 to 2019: -61.28%. [E1]')
+    assert undo_refusal(q, refusal.format("-61.28% instead for the Awash Bank for the same period.")) is None
+    assert undo_refusal(q, refusal.format("3,163,069 instead.")) is None  # for which years?
+
+
 def test_a_refusal_about_something_else_stays_a_refusal():
     def undone(question, said):
         return undo_refusal(question, f"Not found in the document: it. It reports {said}")

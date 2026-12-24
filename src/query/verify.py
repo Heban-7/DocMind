@@ -313,6 +313,7 @@ def year_notes(question: str, evidence: list[str]) -> list[str]:
 # --- a refusal that holds the answer ------------------------------------------------
 
 _INSTEAD = re.compile(r"\b(?:it|the (?:document|report))\s+(?:only\s+)?reports?\s+(?P<what>.+)$", re.IGNORECASE | re.DOTALL)
+_SAME_PERIOD = re.compile(r"\s*\bfor the same (?:period|years?)\b(?:,?\s*based on the computed data)?", re.IGNORECASE)
 # words of a question that say nothing about which figure it asks for
 _ASKING = _QUESTION_STOP | set(
     """company bank value amount number many much state stated given say show recorded reported result be been it he
@@ -350,13 +351,15 @@ def undo_refusal(question: str, answer: str) -> str | None:
     plain, asked = strip_cites(what), without_source(question or "")
     if not any(not looks_like_year(n) for n in find_numbers(plain)):
         return None
-    if not all(_same_period(k, _period_keys(plain)) for k in _period_keys(asked)):
+    named = answer[: m.start()].strip()[len(NOT_FOUND):].strip(" :.")
+    # "...: percentage change from 2018 to 2019. It reports -61.28% instead for the same period"
+    periods = _period_keys(strip_cites(named) if _SAME_PERIOD.search(plain) else plain)
+    if not all(_same_period(k, periods) for k in _period_keys(asked)):
         return None
-    what = re.sub(r",?\s*\binstead\b", "", what, flags=re.IGNORECASE)
+    what = re.sub(r",?\s*\binstead\b", "", _SAME_PERIOD.sub("", what), flags=re.IGNORECASE)
     what = re.sub(r"\s+([.,;])", r"\1", what)
-    if not _asked_words(plain) - {"birr", "instead"}:
+    if not _asked_words(_SAME_PERIOD.sub("", plain)) - {"birr", "instead"}:
         # "...: profit before tax for 2022/23. It reports ETB 219,014,151 instead for ...": named before, not again
-        named = answer[: m.start()].strip()[len(NOT_FOUND):].strip(" :.")
         if not _asked_words(asked) <= _asked_words(named):
             return None
         return f"The document reports {named}: {what}"
