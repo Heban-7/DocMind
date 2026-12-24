@@ -24,8 +24,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.auth_utils import jwt_secret
 from src.api.routers import chat_router, health_router, upload_router
-from src.api.routes.auth import auth_router, _init_users_table
-from src.config import RAW_DIR
+from src.api.routes.auth import auth_router
+from src.api.routes.contact import contact_router
+from src.api.routes.fields import fields_router
 
 logger = logging.getLogger("docmind.api")
 
@@ -48,10 +49,40 @@ def _cors_origins() -> list[str]:
 async def lifespan(_app: FastAPI):
     # Refuse to start with a missing or publicly known signing secret.
     jwt_secret()
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    _init_users_table()
-    logger.info("DocMind API ready (raw_dir=%s)", RAW_DIR)
+    if os.getenv("DOCMIND_AUTO_MIGRATE", "1").lower() in {"1", "true", "yes"}:
+        from src.db.migrate import migrate
+
+        applied = migrate()
+        if applied:
+            logger.info("applied migrations: %s", ", ".join(applied))
+    worker = _start_embedded_worker()
+    logger.info("DocMind API ready")
     yield
+    if worker is not None:
+        worker.terminate()
+        try:
+            worker.wait(timeout=10)
+        except Exception:
+            worker.kill()
+    from src.db.pool import close_pool
+
+    close_pool()
+
+
+def _start_embedded_worker():
+    """For local development: run the ingest worker as a child process.
+
+    The worker is a separate process (never a thread of the API), so reading
+    a large PDF cannot slow the API down. In production run it on its own
+    (``python -m src.jobs.worker``) and set DOCMIND_EMBEDDED_WORKER=0.
+    """
+    if os.getenv("DOCMIND_EMBEDDED_WORKER", "1").lower() not in {"1", "true", "yes"}:
+        return None
+    import subprocess
+    import sys
+
+    logger.info("starting an embedded ingest worker process")
+    return subprocess.Popen([sys.executable, "-m", "src.jobs.worker"])
 
 
 def create_app() -> FastAPI:
@@ -76,6 +107,8 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(upload_router)
     app.include_router(chat_router)
+    app.include_router(fields_router)
+    app.include_router(contact_router)
     return app
 
 

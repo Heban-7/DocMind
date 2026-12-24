@@ -5,7 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import Image from "next/image";
+import Link from "next/link";
+import EvidenceSnippet from "@/components/landing/EvidenceSnippet";
 import { useAuth } from "@/context/AuthContext";
+import Icon from "@/components/ui/Icon";
+
+const GLOW = {
+  backgroundImage: "radial-gradient(40rem 26rem at 85% 0%, rgb(59 75 219 / 0.45), transparent 65%)",
+};
 
 function LoginForm() {
   const router = useRouter();
@@ -16,7 +23,8 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isRegisterMode, setIsRegisterMode] = useState(searchParams?.get("mode") === "register");
   const [localError, setLocalError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -48,31 +56,21 @@ function LoginForm() {
   const displayError = localError || authError;
 
   return (
-    <div className="w-full max-w-[440px] bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 shadow-2xl relative z-10 fade-in">
+    <div className="relative z-10 w-full max-w-md rounded-xl border border-rule bg-sheet p-8 shadow-lift sm:p-10">
       {/* Header */}
       <div className="text-center mb-8">
-        <div className="w-12 h-12 rounded-2xl overflow-hidden mx-auto mb-4 shadow-sm border border-primary/20">
-          <Image
-            src="/logo.jpg"
-            alt="DocMind Logo"
-            width={48}
-            height={48}
-            className="w-full h-full object-cover"
-          />
+        <div className="w-12 h-12 rounded-md overflow-hidden mx-auto mb-4 border border-ink/20">
+          <Image src="/logo.jpg" alt="DocMind Logo" width={48} height={48} className="w-full h-full object-cover" />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-2">
-          {isRegisterMode ? "Create Account" : "Sign In to DocMind"}
-        </h1>
+        <h1 className="mb-2 font-display text-heading font-bold text-ink">{isRegisterMode ? "Create an account" : "Sign in to DocMind"}</h1>
 
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Enterprise Document Intelligence Refinery
-        </p>
+        <p className="text-small text-graphite">Ask a financial report a question; every figure in the answer is boxed on its page.</p>
       </div>
 
       {/* Error Banner */}
       {displayError && (
-        <div className="mb-6 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px]">error</span>
+        <div role="alert" className="mb-6 p-3 rounded-md bg-query-wash border border-query/40 text-small text-query flex items-center gap-2">
+          <Icon name="error" size={18} />
           <span>{displayError}</span>
         </div>
       )}
@@ -80,74 +78,108 @@ function LoginForm() {
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-            Email Address
+          <label htmlFor="login-email" className="block text-small font-semibold text-ink mb-1.5">
+            Email address
           </label>
           <input
+            id="login-email"
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@company.com"
             autoComplete="email"
-            className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+            className="w-full bg-paper border border-line rounded-md px-4 py-3 text-small text-ink placeholder-graphite focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25 transition-all"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+          <label htmlFor="login-password" className="block text-small font-semibold text-ink mb-1.5">
             Password
           </label>
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            autoComplete={isRegisterMode ? "new-password" : "current-password"}
-            className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
-          />
+          <div className="relative">
+            <input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              aria-describedby={isRegisterMode ? "login-password-rule" : undefined}
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              autoComplete={isRegisterMode ? "new-password" : "current-password"}
+              className="w-full bg-paper border border-line rounded-md py-3 pl-4 pr-12 text-small text-ink placeholder-graphite focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-pressed={showPassword}
+              aria-label={showPassword ? "Hide the password" : "Show the password"}
+              title={showPassword ? "Hide the password" : "Show the password"}
+              className="absolute inset-y-0 right-1 my-auto flex h-10 w-10 items-center justify-center rounded-md text-graphite hover:text-ink"
+            >
+              <Icon name={showPassword ? "visibility_off" : "visibility"} size={18} />
+            </button>
+          </div>
+          {isRegisterMode && (
+            <p id="login-password-rule" className="mt-1.5 text-caption text-graphite">
+              At least 6 characters.
+            </p>
+          )}
         </div>
 
         <button
           type="submit"
           disabled={isSubmitting || authLoading}
-          className="w-full bg-primary hover:bg-primary/90 text-white py-3.5 px-4 rounded-xl font-bold text-sm transition-all shadow-md active:scale-[0.98] disabled:opacity-50 mt-2"
+          className="mt-2 w-full rounded-full bg-brand px-4 py-3 text-body font-bold text-on-brand hover:bg-brand-strong disabled:opacity-50"
         >
-          {isSubmitting
-            ? (isRegisterMode ? "Creating Account..." : "Signing In...")
-            : (isRegisterMode ? "Create Account" : "Sign In to DocMind")}
+          {isSubmitting ? (isRegisterMode ? "Creating your account…" : "Signing in…") : isRegisterMode ? "Create an account" : "Sign in"}
         </button>
       </form>
 
       {/* Toggle Register / Login */}
       <div className="relative flex items-center justify-center my-6">
-        <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+        <div className="w-full border-t border-rule" />
       </div>
 
-      <p className="text-center text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-center text-small text-graphite">
         {isRegisterMode ? (
           <>
             Already have an account?{" "}
             <button
-              onClick={() => { setIsRegisterMode(false); setLocalError(null); clearError(); }}
-              className="text-primary font-bold hover:underline"
+              type="button"
+              onClick={() => {
+                setIsRegisterMode(false);
+                setLocalError(null);
+                clearError();
+              }}
+              className="font-bold text-brand underline underline-offset-2 hover:no-underline"
             >
-              Sign In
+              Sign in
             </button>
           </>
         ) : (
           <>
             Don&apos;t have an account?{" "}
             <button
-              onClick={() => { setIsRegisterMode(true); setLocalError(null); clearError(); }}
-              className="text-primary font-bold hover:underline"
+              type="button"
+              onClick={() => {
+                setIsRegisterMode(true);
+                setLocalError(null);
+                clearError();
+              }}
+              className="font-bold text-brand underline underline-offset-2 hover:no-underline"
             >
-              Create Account
+              Create an account
             </button>
           </>
         )}
+      </p>
+      <p className="mt-3 text-center text-small text-graphite">
+        Not ready to sign up?{" "}
+        <Link href="/demo" className="font-bold text-brand underline underline-offset-2 hover:no-underline">
+          See the demo
+        </Link>
       </p>
     </div>
   );
@@ -158,16 +190,42 @@ export default function LoginPage() {
     <>
       <Navbar />
 
-      <main className="min-h-screen pt-24 pb-16 px-4 flex items-center justify-center relative bg-slate-50 dark:bg-[#03050f] transition-colors duration-300">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary/10 rounded-full blur-[140px] pointer-events-none -z-0" />
-        <Suspense fallback={
-          <div className="text-slate-500 flex items-center gap-2">
-            <span className="material-symbols-outlined animate-spin">progress_activity</span>
-            <span>Loading authentication form...</span>
+      <main className="grid min-h-screen pt-16 lg:grid-cols-2">
+        {/* what an account gets you, beside the form on a wide screen */}
+        <aside className="night hidden flex-col justify-center px-12 py-16 lg:flex xl:px-20" style={GLOW}>
+          <h2 className="max-w-md font-display text-display font-bold text-on-night">Every answer comes with its page</h2>
+          <p className="mt-4 max-w-md text-lead text-on-night-muted">
+            Upload a report, ask in plain language, and open any number to see it highlighted where the report prints it.
+          </p>
+          <div className="mt-10 max-w-lg">
+            <EvidenceSnippet />
           </div>
-        }>
-          <LoginForm />
-        </Suspense>
+          <ul className="mt-8 space-y-2 text-small text-on-night-muted">
+            {[
+              "Your reports are seen by your account only",
+              "Start with a sample report if you have none to hand",
+              "Pick the model and see what each answer cost",
+            ].map((t) => (
+              <li key={t} className="flex items-center gap-2">
+                <Icon name="check_circle" size={16} className="text-night-brand" />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </aside>
+
+        <div className="flex items-center justify-center bg-paper px-4 py-16">
+          <Suspense
+            fallback={
+              <div className="flex items-center gap-2 text-graphite">
+                <Icon name="progress_activity" className="animate-spin" />
+                <span>Loading the sign-in form…</span>
+              </div>
+            }
+          >
+            <LoginForm />
+          </Suspense>
+        </div>
       </main>
 
       <Footer />

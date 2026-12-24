@@ -1,28 +1,31 @@
-"""API service helpers: upload ingest + chat / history against the Query Agent."""
+"""API service helpers: upload ingest, chat and history, scoped to the caller.
+
+Every function takes the caller's ``Principal``. Documents are reached
+through the tenant's Postgres rows (row-level security), chat threads through
+the ``threads`` table (one owner each), and conversation memory through a
+checkpoint key that includes the tenant.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
 import os
-import re
+import queue
 import shutil
-import sqlite3
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
 from fastapi import UploadFile
 
+from src.agents.memory import checkpoint_key, postgres_checkpointer, read_messages
+from src.agents.prompt_profiles import normalize_mode
 from src.agents.query_agent import QueryAgent, build_query_agent
-from src.api.ownership import (
-    can_access_document,
-    claim_thread,
-    record_document_owner,
-    require_document_access,
-    require_thread_access,
-    threads_owned_by,
-)
 from src.api.schemas import (
+    AnswerUsage,
     ChatRequest,
     ChatResponse,
     DocumentInfo,
@@ -33,360 +36,536 @@ from src.api.schemas import (
     ThreadSummary,
     UploadResponse,
 )
-from src.config import CHECKPOINTS_DB_PATH, PROFILES_DIR, RAW_DIR
-from src.llm.factory import get_text_client
-from src.pipeline.ingest import ingest_pdf
-from src.pipeline.phase4 import resolve_pdf_path
-
+from src.db import repos
+from src.db.repos import AccessDeniedError, DocumentRow, Principal, ThreadRow
+from src.llm import ledger, usage
+from src.llm.errors import LLMError
+from src.llm.factory import catalog, client_for_request
+from src.models.conversation import MessageRole
+from src.models.intent import CorpusDocument
+from src.pipeline.ingest import submit_document
+from src.storage.blobs import get_blob_store
+from src.stores.pg import as_uuid, pg_stores
 
 logger = logging.getLogger("docmind.api")
 
-_SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+__all__ = ["AccessDeniedError", "DocumentNotReadyError"]
 
 
-def _safe_filename(name: str) -> str:
-    base = Path(name or "upload.pdf").name
-    cleaned = _SAFE_NAME.sub("_", base).strip("._") or "upload.pdf"
-    if not cleaned.lower().endswith(".pdf"):
-        cleaned = f"{cleaned}.pdf"
-    return cleaned
+class DocumentNotReadyError(RuntimeError):
+    """The pinned document cannot be searched yet (still being read, or failed)."""
 
 
-def save_upload(file: UploadFile, *, destination_dir: Path | None = None) -> Path:
-    """Persist an uploaded PDF under ``data/raw/`` with a collision-safe name."""
+def _max_upload_bytes() -> int:
+    return int(float(os.getenv("DOCMIND_MAX_UPLOAD_MB", "50")) * 1024 * 1024)
+
+
+def _status_label(doc: DocumentRow | str) -> str:
+    """The frontend's word for a ready document is still ``indexed``."""
+    status = doc if isinstance(doc, str) else doc.status
+    return "indexed" if status == "ready" else status
+
+
+def _engines_label(engines: dict) -> str:
+    return "page_level" if engines else "standard"
+
+
+def _doc_info(doc: DocumentRow) -> DocumentInfo:
+    return DocumentInfo(
+        document_id=doc.id,
+        file_name=doc.file_name,
+        page_count=doc.page_count,
+        strategy_tier=_engines_label((doc.stats or {}).get("engines") or {}),
+        status=_status_label(doc),
+        pages_needing_review=doc.pages_needing_review,
+        stage=doc.stage,
+        pages_done=doc.pages_done,
+        progress=doc.progress,
+        searchable=doc.searchable,
+        error=doc.error if doc.status == "failed" else None,
+    )
+
+
+# --- Upload ------------------------------------------------------------------
+
+
+def _spool_upload(file: UploadFile, folder: Path) -> Path:
+    """Copy the upload to a private temp file, enforcing type and size."""
     if not file.filename:
         raise ValueError("Uploaded file has no filename.")
-    lowered = file.filename.lower()
     content_type = (file.content_type or "").lower()
-    if not lowered.endswith(".pdf") and "pdf" not in content_type:
+    if not file.filename.lower().endswith(".pdf") and "pdf" not in content_type:
         raise ValueError("Only PDF uploads are supported.")
-
-    dest_dir = destination_dir or RAW_DIR
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    safe = _safe_filename(file.filename)
-    target = dest_dir / f"{uuid4().hex[:10]}_{safe}"
-
+    target = folder / "upload.pdf"
+    limit = _max_upload_bytes()
+    written = 0
     with target.open("wb") as out:
-        shutil.copyfileobj(file.file, out)
-
-    if target.stat().st_size == 0:
-        target.unlink(missing_ok=True)
+        while True:
+            block = file.file.read(1 << 20)
+            if not block:
+                break
+            written += len(block)
+            if written > limit:
+                raise ValueError(f"PDF is larger than {limit // (1024 * 1024)} MB.")
+            out.write(block)
+    if written == 0:
         raise ValueError("Uploaded PDF is empty.")
+    with target.open("rb") as fh:
+        if fh.read(5) != b"%PDF-":
+            raise ValueError("The file is not a PDF.")
     return target
 
 
-def process_upload(
-    file: UploadFile,
-    *,
-    user_id: str = "",
-    skip_embed: bool | None = None,
-) -> UploadResponse:
-    """Save PDF, run Phases 1-4 indexing, return an UploadResponse."""
-    if skip_embed is None:
-        skip_embed = os.getenv("DOCMIND_API_SKIP_EMBED", "").lower() in {
-            "1",
-            "true",
-            "yes",
-        }
+def _display_name(name: str) -> str:
+    base = Path(name or "upload.pdf").name.strip() or "upload.pdf"
+    return base[:255]
 
-    if not user_id:
-        raise ValueError("An authenticated user is required to upload.")
-    saved = save_upload(file)
-    logger.info("upload saved path=%s user=%s", saved, user_id)
+
+def process_upload(file: UploadFile, *, principal: Principal) -> UploadResponse:
+    """Store the PDF and queue it for the worker; returns in milliseconds.
+
+    Follow progress with ``GET /documents/{id}`` or ``/documents/{id}/events``.
+    Raises SpendingCapError when the account's monthly model budget is used
+    up (reading a document embeds it, and may call a vision model).
+    """
+    folder = Path(tempfile.mkdtemp(prefix="docmind-upload-"))
     try:
-        result = ingest_pdf(saved, skip_phase4=False, skip_embed=skip_embed)
-    except Exception:
-        # Keep the raw file for debugging; re-raise for HTTP mapping.
-        logger.exception("ingest failed for %s", saved)
-        raise
-
-    profile = result.profile
-    record_document_owner(profile.doc_id, user_id)
-    status = "indexed" if result.phase4 is not None else "chunked"
-    if result.phase4 is not None and skip_embed:
-        status = "indexed_no_embed"
-
+        path = _spool_upload(file, folder)  # rejects what is not a PDF first
+        ledger.check_caps(principal.tenant_id)
+        result = submit_document(path, principal=principal, file_name=_display_name(file.filename or ""))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    doc = repos.require_document(principal.tenant_id, result.document_id)
+    info = _doc_info(doc)
     return UploadResponse(
-        document_id=profile.doc_id,
-        file_name=profile.source_filename,
-        page_count=profile.page_count,
-        strategy_tier=profile.strategy_tier.value,
-        status=status,
+        document_id=info.document_id,
+        file_name=info.file_name,
+        page_count=info.page_count,
+        strategy_tier=info.strategy_tier,
+        status=info.status,
+        pages_needing_review=info.pages_needing_review,
+        deduplicated=result.deduplicated,
+        stage=info.stage,
+        pages_done=info.pages_done,
+        progress=info.progress,
+        searchable=info.searchable,
     )
 
 
-def _agent_for_chat(document_id: str | None, model: str | None = None) -> QueryAgent:
-    """Build a memory-backed Query Agent, optionally pinned to one document and model."""
-    pdf_path = resolve_pdf_path(document_id) if document_id else None
-    llm_client = get_text_client(model=model) if model else None
-    return build_query_agent(
-        document_id,
-        pdf_path=pdf_path,
-        llm=llm_client,
-        enable_memory=True,
-    )
+# --- Documents ---------------------------------------------------------------
 
 
-def _init_thread_doc_db():
+def list_documents(*, principal: Principal) -> DocumentListResponse:
+    return DocumentListResponse(documents=[_doc_info(d) for d in repos.list_documents(principal.tenant_id)])
+
+
+def get_document_status(doc_id: str, *, principal: Principal) -> DocumentInfo:
+    return _doc_info(repos.require_document(principal.tenant_id, doc_id))
+
+
+def document_events(doc_id: str, *, principal: Principal, interval: float = 1.0, timeout: float = 3600.0):
+    """Server-Sent Events with the document's progress until it is ready or failed."""
+    repos.require_document(principal.tenant_id, doc_id)  # fail before the stream starts
+    deadline = time.monotonic() + timeout
+    last = None
+    while True:
+        info = get_document_status(doc_id, principal=principal)
+        payload = info.model_dump(mode="json")
+        if payload != last:
+            yield f"event: progress\ndata: {json.dumps(payload)}\n\n"
+            last = payload
+        if info.status in ("indexed", "failed") or time.monotonic() > deadline:
+            yield f"event: end\ndata: {json.dumps({'status': info.status})}\n\n"
+            return
+        time.sleep(interval)
+
+
+def get_pdf_file_path(doc_id: str, *, principal: Principal) -> Path:
+    """Local path of the stored PDF of a document in the caller's tenant.
+
+    Raises AccessDeniedError for documents of other tenants (and malformed
+    ids), and FileNotFoundError when the stored file itself is missing.
+    """
+    doc = repos.require_document(principal.tenant_id, doc_id)
     try:
-        if not CHECKPOINTS_DB_PATH.parent.exists():
-            CHECKPOINTS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(CHECKPOINTS_DB_PATH))
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS thread_documents (
-                thread_id TEXT PRIMARY KEY,
-                document_id TEXT NOT NULL,
-                user_id TEXT NOT NULL DEFAULT '',
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """
-        )
-        # Ensure user_id column exists (migration for existing DBs)
+        return get_blob_store().local_path(doc.storage_key)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"PDF for document_id={doc_id} not found.") from exc
+
+
+def document_link(doc_id: str, *, principal: Principal) -> dict:
+    """A ten-minute link to a document's PDF (for opening it in a new tab)."""
+    from src.api.auth_utils import FILE_LINK_SECONDS, create_file_token
+
+    doc = repos.require_document(principal.tenant_id, doc_id)
+    sig = create_file_token(principal.user_id, principal.tenant_id, doc.id)
+    return {"url": f"/documents/{doc.id}/pdf?sig={sig}", "expires_in": FILE_LINK_SECONDS}
+
+
+def document_ledger(doc_id: str, *, principal: Principal) -> dict:
+    """How each page was read: engine, confidence, seconds, model cost and flags."""
+    from src.document.model import DocumentModel
+
+    doc = repos.require_document(principal.tenant_id, doc_id)
+    rows: list[dict] = []
+    if doc.model_key:
         try:
-            conn.execute("SELECT user_id FROM thread_documents LIMIT 1")
-        except sqlite3.OperationalError:
-            conn.execute("ALTER TABLE thread_documents ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
-        conn.commit()
-        conn.close()
-    except Exception as exc:
-        logger.warning("Failed to init thread_documents db: %s", exc)
+            path = get_blob_store().local_path(doc.model_key)
+            rows = DocumentModel.model_validate_json(path.read_bytes()).ledger()
+        except FileNotFoundError:
+            rows = []
+    engines: dict[str, int] = {}
+    for r in rows:
+        engines[r["engine"]] = engines.get(r["engine"], 0) + 1
+    return {
+        "document_id": doc.id,
+        "file_name": doc.file_name,
+        "pages": rows,
+        "engines": engines,
+        "seconds": round(sum(r["seconds"] for r in rows), 2),
+        "cost_usd": round(sum(r["cost_usd"] for r in rows), 6),
+        "needs_review": sum(1 for r in rows if r["needs_review"]),
+    }
 
 
-def save_thread_document(thread_id: str, document_id: str | None = None, user_id: str = "") -> None:
-    if not thread_id:
-        return
-    try:
-        _init_thread_doc_db()
-        conn = sqlite3.connect(str(CHECKPOINTS_DB_PATH))
-        doc_id = document_id or ""
-        # Ownership lives in src.api.ownership.thread_owners; this table only
-        # remembers which document a thread is pinned to. The owner column is
-        # written once and never overwritten (it used to be last-writer-wins).
-        conn.execute(
-            """
-            INSERT INTO thread_documents (thread_id, document_id, user_id)
-            VALUES (?, ?, ?)
-            ON CONFLICT(thread_id) DO UPDATE SET
-                document_id = CASE WHEN excluded.document_id != '' THEN excluded.document_id ELSE thread_documents.document_id END,
-                updated_at = CURRENT_TIMESTAMP
-            """,
-            (thread_id, doc_id, user_id),
-        )
-        conn.commit()
-        conn.close()
-    except Exception as exc:
-        logger.warning("Failed to save thread_document: %s", exc)
+def suggested_questions(doc_id: str, *, principal: Principal) -> dict:
+    """Three questions to start with, from the document's table rows and headings."""
+    from src.document.model import BlockType, DocumentModel
+    from src.query.suggest import suggest_questions
 
-
-def get_thread_document(thread_id: str) -> str | None:
-    if not thread_id or not CHECKPOINTS_DB_PATH.exists():
-        return None
-    try:
-        conn = sqlite3.connect(str(CHECKPOINTS_DB_PATH))
-        cursor = conn.execute(
-            "SELECT document_id FROM thread_documents WHERE thread_id = ?",
-            (thread_id,),
-        )
-        row = cursor.fetchone()
-        conn.close()
-        return row[0] if row else None
-    except Exception:
-        return None
-
-
-def get_document_info(document_id: str) -> DocumentInfo | None:
-    if not document_id or not PROFILES_DIR.exists():
-        return None
-    for p in PROFILES_DIR.glob("*.json"):
+    doc = repos.require_document(principal.tenant_id, doc_id)
+    headings: list[str] = []
+    if doc.model_key:
         try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-            did = data.get("doc_id", p.stem)
-            if did == document_id:
-                return DocumentInfo(
-                    document_id=did,
-                    file_name=data.get("source_filename", p.name),
-                    page_count=data.get("page_count", 0),
-                    strategy_tier=data.get("estimated_cost", {}).get("value", "standard")
-                    if isinstance(data.get("estimated_cost"), dict)
-                    else str(data.get("estimated_cost", "standard")),
-                    status="indexed",
-                )
-        except Exception:
-            continue
-    return None
+            model = DocumentModel.model_validate_json(get_blob_store().local_path(doc.model_key).read_bytes())
+            headings = [
+                b.text
+                for page in model.pages
+                for b in page.blocks
+                if b.type in (BlockType.HEADING, BlockType.TITLE) and (b.level or 1) <= 2
+            ]
+        except FileNotFoundError:
+            headings = []
+    facts = repos.table_rows_for_questions(principal.tenant_id, doc.id)
+    return {"document_id": doc.id, "questions": suggest_questions(facts, headings)}
 
 
-def authorize_chat(payload: ChatRequest, *, user_id: str) -> None:
+def _pdf_resolver(tenant_id: str):
+    blobs = get_blob_store()
+
+    def resolve(doc_id: str) -> Path | None:
+        doc = repos.get_document(tenant_id, doc_id)
+        if doc is None:
+            return None
+        try:
+            return blobs.local_path(doc.storage_key)
+        except FileNotFoundError:
+            return None
+
+    return resolve
+
+
+def _corpus(tenant_id: str) -> list[CorpusDocument]:
+    return [
+        CorpusDocument(
+            document_id=d.id,
+            document_name=d.file_name,
+            domain_hint=d.domain_hint,
+            page_count=d.page_count,
+        )
+        for d in repos.list_documents(tenant_id, ready_only=True)
+    ]
+
+
+# --- Chat --------------------------------------------------------------------
+
+
+def authorize_chat(payload: ChatRequest, *, principal: Principal) -> tuple[ThreadRow, str | None]:
     """Check thread and document access before any work (or streaming) starts.
 
     The first user to write to a thread owns it; anyone else gets "not found".
+    Returns the thread and the document the answer is pinned to (None for a
+    search across all documents). A pinned document that cannot be searched
+    yet raises DocumentNotReadyError.
     """
-    claim_thread(payload.thread_id, user_id)
     if payload.document_id:
-        require_document_access(payload.document_id, user_id)
+        repos.require_document(principal.tenant_id, payload.document_id)
+    thread = repos.claim_thread(principal, payload.thread_id, payload.document_id)
+    bound = thread.document_id
+    if bound and repos.get_document(principal.tenant_id, bound) is None:
+        bound = None
+    doc_pin = None if payload.federated_search else (as_uuid(payload.document_id) or bound)
+    if doc_pin:
+        pinned = repos.require_document(principal.tenant_id, doc_pin)
+        if not pinned.searchable:
+            state = (
+                "failed to process" if pinned.status == "failed"
+                else f"still being read ({pinned.pages_done} of {pinned.page_count} pages)"
+            )
+            raise DocumentNotReadyError(f"{pinned.file_name} is {state}.")
+    return thread, doc_pin
 
 
-def run_chat(payload: ChatRequest, *, user_id: str = "") -> ChatResponse:
-    """Invoke the LangGraph Query Agent and return answer + provenance."""
-    thread_id = payload.thread_id
-    authorize_chat(payload, user_id=user_id)
-    save_thread_document(thread_id, payload.document_id, user_id=user_id)
+def _agent_for_chat(principal: Principal, document_id: str | None, model: str | None, mode: str) -> QueryAgent:
+    # the model a user picked must be the model that answers (no silent switch)
+    llm_client = client_for_request(model)
+    return build_query_agent(
+        document_id,
+        stores=pg_stores(principal.tenant_id),
+        llm=llm_client,
+        pdf_resolver=_pdf_resolver(principal.tenant_id),
+        checkpointer=postgres_checkpointer(),
+        corpus=_corpus(principal.tenant_id),
+        mode=mode,
+    )
 
-    bound_doc_id = get_thread_document(thread_id)
-    if bound_doc_id and not can_access_document(bound_doc_id, user_id):
-        bound_doc_id = None
-    doc_pin = None if payload.federated_search else (payload.document_id or bound_doc_id)
 
-    agent = _agent_for_chat(doc_pin, model=payload.model)
-    if payload.audit_mode:
-        logger.info("Chat invoked under Zero-Trust Audit Mode for thread_id=%s", thread_id)
-    if payload.model:
-        logger.info("Chat requested model=%s for thread_id=%s", payload.model, thread_id)
-    answer = agent.ask(payload.message, thread_id=thread_id)
+@dataclass
+class PreparedChat:
+    agent: QueryAgent
+    doc_pin: str | None
+    mode: str
 
-    provenance = []
+
+def prepare_chat(payload: ChatRequest, *, principal: Principal) -> PreparedChat:
+    """Everything that can fail with a clear status code, before any work or streaming starts.
+
+    Raises AccessDeniedError, DocumentNotReadyError, ModelNotAvailableError,
+    SpendingCapError or RuntimeError (no model configured).
+    """
+    _thread, doc_pin = authorize_chat(payload, principal=principal)
+    ledger.check_caps(principal.tenant_id)
+    mode = normalize_mode(payload.mode, audit=payload.audit_mode)
+    return PreparedChat(agent=_agent_for_chat(principal, doc_pin, payload.model, mode), doc_pin=doc_pin, mode=mode)
+
+
+def _provenance(answer, doc_pin: str | None) -> list[dict]:
+    out = []
     for c in answer.provenance.citations:
         d = c.model_dump(mode="json")
         if not d.get("doc_id") and doc_pin:
             d["doc_id"] = doc_pin
-        provenance.append(d)
+        out.append(d)
+    return out
 
-    return ChatResponse(
-        response=answer.answer,
-        thread_id=thread_id,
-        provenance=provenance,
-        follow_ups=list(answer.follow_ups) if answer.follow_ups else [],
+
+def _answer_usage(answer, agent: QueryAgent) -> AnswerUsage:
+    u, t = answer.usage or {}, answer.timings or {}
+    return AnswerUsage(
+        model=agent.deps.llm.model,
+        provider=agent.deps.llm.provider,
+        llm_calls=int(u.get("llm_calls") or 0),
+        input_tokens=int(u.get("input_tokens") or 0),
+        output_tokens=int(u.get("output_tokens") or 0),
+        cost_usd=float(u.get("cost_usd") or 0.0),
+        seconds=float(t.get("total_s") or 0.0),
+        first_token_s=t.get("first_token_s"),
+        stages=_stages(t),
+        cost_by_purpose={k: round(float(v), 6) for k, v in (u.get("cost_by_purpose") or {}).items()},
     )
 
 
-def run_chat_stream(payload: ChatRequest, *, user_id: str = ""):
-    """Stream response tokens followed by metadata JSON as Server-Sent Events."""
-    import time
-    res = run_chat(payload, user_id=user_id)
-    text = res.response
-    words = text.split(" ")
-    for i, word in enumerate(words):
-        chunk = word if i == len(words) - 1 else word + " "
-        evt = {"type": "token", "token": chunk}
-        yield f"data: {json.dumps(evt)}\n\n"
-        time.sleep(0.012)
-
-    done_evt = {
-        "type": "done",
-        "provenance": res.provenance,
-        "follow_ups": res.follow_ups,
+def _stages(t: dict) -> dict[str, float]:
+    """Stage durations from the cumulative marks the agent records."""
+    total = float(t.get("total_s") or 0.0)
+    plan, retrieve, answer = (float(t.get(k) or 0.0) for k in ("plan_s", "retrieve_s", "answer_s"))
+    if not total:
+        return {}
+    if not answer:  # a greeting or an early "not found": no evidence step
+        return {"understand": round(plan, 3), "check": round(max(0.0, total - plan), 3)}
+    return {
+        "understand": round(plan, 3),
+        "retrieve": round(max(0.0, retrieve - plan), 3),
+        "answer": round(max(0.0, answer - retrieve), 3),
+        "check": round(max(0.0, total - answer), 3),
     }
-    yield f"data: {json.dumps(done_evt)}\n\n"
 
 
-def fetch_history(thread_id: str, *, user_id: str = "") -> HistoryResponse:
-    """Load persisted conversation turns for ``thread_id``."""
+def _chat_response(payload: ChatRequest, prepared: PreparedChat, answer) -> ChatResponse:
+    return ChatResponse(
+        response=answer.answer,
+        thread_id=payload.thread_id,
+        answer_marked=getattr(answer, "answer_marked", "") or "",
+        provenance=_provenance(answer, prepared.doc_pin),
+        follow_ups=list(answer.follow_ups or []),
+        status=answer.status,
+        mode=answer.mode,
+        prompt_profile=answer.prompt_profile,
+        usage=_answer_usage(answer, prepared.agent),
+        verification={k: v for k, v in (answer.verification or {}).items()},
+    )
+
+
+def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_token=None, on_stage=None):
+    """Run the agent and write its model calls to the ledger, whatever the outcome."""
+    extra = {"on_stage": on_stage} if on_stage is not None else {}
+    with usage.collect() as events:
+        try:
+            return prepared.agent.ask(
+                payload.message,
+                thread_id=checkpoint_key(principal.tenant_id, payload.thread_id),
+                on_token=on_token,
+                mode=prepared.mode,
+                **extra,
+            )
+        finally:
+            ledger.record(
+                events,
+                tenant_id=principal.tenant_id,
+                user_id=principal.user_id,
+                thread_id=payload.thread_id,
+                document_id=prepared.doc_pin,
+            )
+
+
+def _keep_answer(principal: Principal, res: ChatResponse) -> None:
+    """Store the answer's citations and cost for the history; never fails the chat."""
+    try:
+        repos.save_answer(
+            principal,
+            res.thread_id,
+            text=res.response,
+            status=res.status,
+            provenance=res.provenance,
+            usage=res.usage.model_dump(),
+            marked=res.answer_marked,
+        )
+    except Exception:  # pragma: no cover - the answer was already given
+        logger.warning("could not store the answer's citations thread_id=%s", res.thread_id, exc_info=True)
+
+
+def run_chat(payload: ChatRequest, *, principal: Principal, prepared: PreparedChat | None = None) -> ChatResponse:
+    """Answer one message; raises LLMError when the model provider fails."""
+    prepared = prepared or prepare_chat(payload, principal=principal)
+    answer = _ask(payload, prepared, principal)
+    repos.record_turn(principal, payload.thread_id, question=payload.message)
+    res = _chat_response(payload, prepared, answer)
+    _keep_answer(principal, res)
+    return res
+
+
+def _sse(event: dict) -> str:
+    return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: PreparedChat):
+    """Server-Sent Events: the answer's text as the model writes it, then the checked answer.
+
+    Events: {"type": "stage", "stage": "understand" | "retrieve" | "answer" |
+    "check"} as each step starts; {"type": "token", "token": "..."} while the
+    answer is written; then {"type": "done", "answer": <the verified text,
+    which replaces the streamed text>, "answer_marked" (the same with [[n]]
+    evidence marks), "provenance", "follow_ups", "status", "usage",
+    "verification"}; or {"type": "error", "kind", "message"} when the model
+    provider fails (the answer is then not saved as "not found").
+    """
+    pieces: queue.Queue = queue.Queue()
+    _END = object()
+
+    def work() -> None:
+        try:
+            answer = _ask(
+                payload,
+                prepared,
+                principal,
+                on_token=lambda t: pieces.put(("token", t)),
+                on_stage=lambda s: pieces.put(("stage", s)),
+            )
+            repos.record_turn(principal, payload.thread_id, question=payload.message)
+            res = _chat_response(payload, prepared, answer)
+            _keep_answer(principal, res)
+            pieces.put(("done", res))
+        except LLMError as exc:
+            logger.warning("chat stream: model error %s (%s)", exc.kind, exc)
+            pieces.put(("error", {"kind": exc.kind, "message": exc.user_message()}))
+        except Exception as exc:  # pragma: no cover - surfaced to the client as an error event
+            logger.exception("chat stream failed thread_id=%s", payload.thread_id)
+            pieces.put(("error", {"kind": "internal", "message": f"The answer failed: {type(exc).__name__}"}))
+        finally:
+            pieces.put((_END, None))
+
+    threading.Thread(target=usage.run_in_context(work), daemon=True).start()
+    while True:
+        kind, value = pieces.get()
+        if kind is _END:
+            return
+        if kind == "token":
+            yield _sse({"type": "token", "token": value})
+        elif kind == "stage":
+            yield _sse({"type": "stage", "stage": value})
+        elif kind == "done":
+            res: ChatResponse = value
+            yield _sse(
+                {
+                    "type": "done",
+                    "answer": res.response,
+                    "answer_marked": res.answer_marked,
+                    "provenance": res.provenance,
+                    "follow_ups": res.follow_ups,
+                    "status": res.status,
+                    "mode": res.mode,
+                    "usage": res.usage.model_dump(),
+                    "verification": {k: v for k, v in res.verification.items() if k != "sentences"},
+                }
+            )
+        else:
+            yield _sse({"type": "error", **value})
+
+
+def model_catalog() -> dict:
+    return catalog()
+
+
+def usage_report(*, principal: Principal) -> dict:
+    return ledger.usage_summary(principal.tenant_id)
+
+
+# --- Threads and history -----------------------------------------------------
+
+
+def _doc_info_or_none(tenant_id: str, doc_id: str | None) -> DocumentInfo | None:
+    if not doc_id:
+        return None
+    doc = repos.get_document(tenant_id, doc_id)
+    return _doc_info(doc) if doc else None
+
+
+def fetch_history(thread_id: str, *, principal: Principal) -> HistoryResponse:
+    """Load persisted conversation turns for one of the caller's threads."""
     tid = (thread_id or "").strip()
     if not tid:
         raise ValueError("thread_id must be a non-empty string.")
-
-    # Fail closed: unknown threads and other users' threads look the same.
-    require_thread_access(tid, user_id)
-    agent = build_query_agent(None, enable_memory=True)
-    messages = [
-        HistoryMessage(role=m.role.value, content=m.content)
-        for m in agent.get_messages(tid)
-    ]
-    doc_id = get_thread_document(tid)
-    doc_info = get_document_info(doc_id) if doc_id else None
+    thread = repos.get_thread(principal, tid)  # fail closed: others' threads are "not found"
+    kept = repos.answers_for_thread(principal, tid)
+    messages = []
+    for m in read_messages(postgres_checkpointer(), checkpoint_key(principal.tenant_id, tid)):
+        msg = HistoryMessage(role=m.role.value, content=m.content)
+        stored = kept.get(repos.answer_hash(m.content)) if m.role == MessageRole.ASSISTANT else None
+        if stored:
+            msg.provenance = list(stored.get("provenance") or [])
+            msg.status = stored.get("status")
+            msg.usage = AnswerUsage(**stored["usage"]) if stored.get("usage") else None
+            msg.marked = stored.get("marked") or None
+        messages.append(msg)
     return HistoryResponse(
         thread_id=tid,
         messages=messages,
-        document_id=doc_id,
-        document_info=doc_info,
+        document_id=thread.document_id,
+        document_info=_doc_info_or_none(principal.tenant_id, thread.document_id),
     )
 
 
-def list_threads(*, user_id: str = "") -> ThreadListResponse:
-    """Return all active thread_ids ordered by most recent activity for the user."""
-    if not CHECKPOINTS_DB_PATH.exists():
-        return ThreadListResponse(threads=[])
-
-    try:
-        conn = sqlite3.connect(str(CHECKPOINTS_DB_PATH))
-        cursor = conn.execute(
-            "SELECT thread_id, MAX(rowid) AS last_active FROM checkpoints GROUP BY thread_id ORDER BY last_active DESC"
-        )
-        all_thread_ids = [row[0] for row in cursor.fetchall() if row[0]]
-
-        # Only the caller's own threads, never everyone's.
-        user_thread_ids = threads_owned_by(user_id) if user_id else set()
-        thread_ids = [tid for tid in all_thread_ids if tid in user_thread_ids]
-
-        conn.close()
-    except Exception:
-        logger.exception("Failed to query checkpoints DB")
-        return ThreadListResponse(threads=[])
-
-    agent = build_query_agent(None, enable_memory=True)
-    summaries: list[ThreadSummary] = []
-    for tid in thread_ids:
-        msgs = agent.get_messages(tid)
-        if not msgs:
-            continue
-        user_msgs = [m for m in msgs if m.role.value == "user"]
-        first_text = user_msgs[0].content if user_msgs else "Conversation"
-        title = first_text[:60] + ("..." if len(first_text) > 60 else "")
-        doc_id = get_thread_document(tid)
-        doc_info = get_document_info(doc_id) if doc_id else None
-        summaries.append(
+def list_threads(*, principal: Principal) -> ThreadListResponse:
+    """The caller's own threads, most recent first."""
+    return ThreadListResponse(
+        threads=[
             ThreadSummary(
-                thread_id=tid,
-                title=title,
-                message_count=len(msgs),
-                document_id=doc_id,
-                document_info=doc_info,
+                thread_id=t.id,
+                title=t.title or "Conversation",
+                message_count=t.message_count,
+                document_id=t.document_id,
+                document_info=_doc_info_or_none(principal.tenant_id, t.document_id),
             )
-        )
-    return ThreadListResponse(threads=summaries)
-
-
-
-
-
-
-def list_documents(*, user_id: str = "") -> DocumentListResponse:
-    """Return all ingested document profiles from PROFILES_DIR."""
-    if not PROFILES_DIR.exists():
-        return DocumentListResponse(documents=[])
-
-    docs: list[DocumentInfo] = []
-    for p in PROFILES_DIR.glob("*.json"):
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-            if not can_access_document(data.get("doc_id", p.stem), user_id):
-                continue
-            docs.append(
-                DocumentInfo(
-                    document_id=data.get("doc_id", p.stem),
-                    file_name=data.get("source_filename", p.name),
-                    page_count=data.get("page_count", 0),
-                    strategy_tier=data.get("estimated_cost", {}).get("value", "standard")
-                    if isinstance(data.get("estimated_cost"), dict)
-                    else str(data.get("estimated_cost", "standard")),
-                    status="indexed",
-                )
-            )
-        except Exception:
-            continue
-
-    return DocumentListResponse(documents=docs)
-
-
-def get_pdf_file_path(doc_id: str, *, user_id: str) -> Path:
-    """Resolve the PDF for a document the user may see, else raise.
-
-    Raises AccessDeniedError for documents the user does not own, and
-    FileNotFoundError when the file itself is missing.
-    """
-    require_document_access(doc_id, user_id)
-    path = resolve_pdf_path(doc_id)
-    if path is None or not path.exists():
-        raise FileNotFoundError(f"PDF for document_id={doc_id} not found.")
-    return path
+            for t in repos.list_threads(principal)
+        ]
+    )

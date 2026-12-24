@@ -1,170 +1,108 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Button from "@/components/ui/Button";
+import Icon from "@/components/ui/Icon";
+import StatusTag from "@/components/ui/StatusTag";
+import { displayFileName } from "@/lib/boxes";
 
 interface ProcessingProgressMessageProps {
   fileName: string;
   fileSizeMb?: string | null;
   uploadState: "idle" | "uploading" | "processing" | "indexed" | "error";
-  strategyTier?: string;
-  onComplete?: () => void;
+  /** real progress from the server (0-1) and a label such as "Reading page 4 of 20" */
+  progress?: number;
+  progressLabel?: string;
+  /** why it failed, in the server's words */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
+const STEPS = ["Upload", "Wait for a reader", "Read every page", "Index for search"];
+
+/**
+ * The one place an upload shows its progress: a bar that follows the pages the
+ * server has read, the step it is on, and on failure the reason and a retry.
+ */
 export default function ProcessingProgressMessage({
   fileName,
   fileSizeMb,
   uploadState,
-  strategyTier,
+  progress,
+  progressLabel,
+  error,
+  onRetry,
 }: ProcessingProgressMessageProps) {
-  const [progressPercent, setProgressPercent] = useState<number>(15);
-  const [currentStep, setCurrentStep] = useState<number>(1);
-
-  useEffect(() => {
-    if (uploadState === "uploading") {
-      setProgressPercent(25);
-      setCurrentStep(1);
-    } else if (uploadState === "processing") {
-      setProgressPercent(45);
-      setCurrentStep(2);
-      const timer1 = setTimeout(() => {
-        setProgressPercent(75);
-        setCurrentStep(3);
-      }, 1000);
-      return () => clearTimeout(timer1);
-    } else if (uploadState === "indexed") {
-      setProgressPercent(100);
-      setCurrentStep(4);
-    } else if (uploadState === "error") {
-      setProgressPercent(0);
-    }
-  }, [uploadState]);
-
-  // SVG Circular Ring calculation
-  const radius = 28;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (progressPercent / 100) * circumference;
-
-  const steps = [
-    { id: 1, label: "Uploading & Validating PDF File" },
-    { id: 2, label: "Automated Triage & Cost Classification" },
-    { id: 3, label: "Multi-Column Layout Extraction & Table Chunking" },
-    { id: 4, label: "PageIndex Tree & Vector Indexing in ChromaDB" },
-  ];
+  const done = progress ?? 0;
+  const failed = uploadState === "error";
+  const pct =
+    uploadState === "uploading" ? 5 : uploadState === "processing" ? Math.round(10 + 85 * done) : uploadState === "indexed" ? 100 : 0;
+  const step = uploadState === "uploading" ? 0 : uploadState === "indexed" ? 4 : done >= 1 ? 3 : done > 0 ? 2 : 1;
+  const name = displayFileName(fileName);
+  const now = failed ? `${name} could not be read.` : uploadState === "indexed" ? `${name} is ready.` : progressLabel || STEPS[Math.min(step, 3)];
 
   return (
-    <div className="w-full max-w-[800px] my-md fade-in">
-      <div className="bg-surface-container-lowest dark:bg-[#0c1021] border border-outline-variant/30 dark:border-slate-800/80 rounded-2xl p-md shadow-md glass-card flex flex-col md:flex-row items-start md:items-center gap-md relative overflow-hidden">
-        {/* Subtle Ambient Background Gradient */}
-        <div className="absolute top-0 right-0 w-48 h-48 bg-primary/5 rounded-full blur-xl pointer-events-none" />
-
-        {/* Circular Progress Ring around PDF Icon */}
-        <div className="relative w-20 h-20 flex items-center justify-center shrink-0 mx-auto md:mx-0">
-          <svg className="w-20 h-20 -rotate-90" viewBox="0 0 70 70">
-            {/* Background Track Circle */}
-            <circle
-              cx="35"
-              cy="35"
-              r={radius}
-              className="stroke-surface-container-high dark:stroke-slate-800"
-              strokeWidth="5"
-              fill="transparent"
-            />
-            {/* Animated Progress Circle */}
-            <circle
-              cx="35"
-              cy="35"
-              r={radius}
-              className="stroke-primary transition-all duration-500 ease-out"
-              strokeWidth="5"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
-              strokeLinecap="round"
-              fill="transparent"
-            />
-          </svg>
-
-          {/* Center PDF Icon */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-primary">
-            <span className="material-symbols-outlined text-[24px]">description</span>
-            <span className="font-label-md text-[10px] font-bold text-on-surface">
-              {progressPercent}%
-            </span>
-          </div>
+    <section aria-label={`Reading ${name}`} className="mb-6 rounded-md border border-rule bg-sheet p-4">
+      <p className="sr-only" role="status">
+        {now}
+      </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="truncate text-small font-bold text-ink" title={name}>
+            {name}
+          </h2>
+          <p className="text-caption text-graphite">
+            {fileSizeMb ? `${fileSizeMb} MB, ` : ""}
+            {failed ? "Not read" : uploadState === "indexed" ? "Ready for questions" : progressLabel || "Starting"}
+          </p>
         </div>
-
-        {/* Details & Pipeline Checklist */}
-        <div className="flex-1 w-full space-y-xs">
-          {/* File Header */}
-          <div className="flex items-center justify-between">
-            <div className="truncate max-w-[280px] sm:max-w-[400px]">
-              <h4 className="font-headline-md text-sm font-bold text-on-surface truncate">
-                {fileName}
-              </h4>
-              <p className="font-body-sm text-[11px] text-on-surface-variant/70">
-                {fileSizeMb ? `${fileSizeMb} MB` : "Document Ingestion"}
-                {strategyTier ? ` • Tier: ${strategyTier}` : ""}
-              </p>
-            </div>
-
-            {/* Status Badge */}
-            <div>
-              {uploadState === "indexed" ? (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                  <span>Indexed</span>
-                </span>
-              ) : uploadState === "error" ? (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-500/10 text-red-600 border border-red-500/30 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[14px]">error</span>
-                  <span>Failed</span>
-                </span>
-              ) : (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/30 flex items-center gap-1 animate-pulse">
-                  <span className="material-symbols-outlined text-[14px] animate-spin">
-                    progress_activity
-                  </span>
-                  <span>Processing</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Progress Steps List */}
-          <div className="space-y-1 pt-xs border-t border-outline-variant/20">
-            {steps.map((step) => {
-              const isDone = currentStep > step.id || uploadState === "indexed";
-              const isCurrent = currentStep === step.id && uploadState !== "indexed";
-
-              return (
-                <div key={step.id} className="flex items-center gap-xs text-[11px]">
-                  <span
-                    className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                      isDone
-                        ? "bg-emerald-500 text-white"
-                        : isCurrent
-                        ? "bg-primary text-white animate-pulse"
-                        : "bg-surface-container text-on-surface-variant/40"
-                    }`}
-                  >
-                    {isDone ? "✓" : step.id}
-                  </span>
-                  <span
-                    className={`font-body-sm ${
-                      isDone
-                        ? "text-on-surface font-medium"
-                        : isCurrent
-                        ? "text-primary font-bold"
-                        : "text-on-surface-variant/50"
-                    }`}
-                  >
-                    {step.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        {failed ? (
+          <StatusTag tone="query" icon="error">
+            Failed
+          </StatusTag>
+        ) : uploadState === "indexed" ? (
+          <StatusTag tone="tick" icon="check_circle">
+            Ready
+          </StatusTag>
+        ) : (
+          <StatusTag icon="progress_activity">{pct}%</StatusTag>
+        )}
       </div>
-    </div>
+
+      {!failed && (
+        <div
+          role="progressbar"
+          aria-label={`Reading ${name}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-well"
+        >
+          <div className="h-full bg-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+
+      {failed ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-small text-query">{error || "The document could not be processed."}</p>
+          {onRetry && (
+            <Button size="sm" variant="secondary" icon="upload_file" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : (
+        <ol className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-caption">
+          {STEPS.map((label, i) => {
+            const state = i < step ? "done" : i === step ? "now" : "next";
+            return (
+              <li key={label} className={`flex items-center gap-1 ${state === "next" ? "text-graphite" : "text-ink"} ${state === "now" ? "font-bold" : ""}`}>
+                <Icon name={state === "done" ? "check" : state === "now" ? "progress_activity" : "chevron_right"} size={14} className={state === "now" ? "animate-spin" : state === "done" ? "text-tick" : ""} />
+                {label}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }

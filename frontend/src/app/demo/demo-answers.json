@@ -1,0 +1,412 @@
+{
+  "captured_at": "2026-12-22",
+  "document": {
+    "file_name": "sample-annual-report.pdf",
+    "url": "/demo/sample-annual-report.pdf",
+    "page_count": 4
+  },
+  "suggestions": ["What was revenue in 2025?", "What was profit for the year in 2025?", "What was profit before tax in 2025?"],
+  "pages": [
+    {
+      "page": 1,
+      "engine": "docling",
+      "confidence": 0.887
+    },
+    {
+      "page": 2,
+      "engine": "docling",
+      "confidence": 0.887
+    },
+    {
+      "page": 3,
+      "engine": "docling",
+      "confidence": 0.872
+    },
+    {
+      "page": 4,
+      "engine": "docling",
+      "confidence": 0.873
+    }
+  ],
+  "answers": [
+    {
+      "question": "What was revenue in 2025, and how much did it grow?",
+      "answer": "Revenue in 2025 was ETB 412,650 thousand [Page 1]. It grew from ETB 351,980 thousand in 2024, which is an increase of 17.2% [Page 2][Page 1].",
+      "marked": "Revenue in 2025 was ETB 412,650 thousand[[1]]. It grew from ETB 351,980 thousand in 2024, which is an increase of 17.2%[[2]][[3]].",
+      "status": "answered",
+      "provenance": [
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 1,
+          "printed_page": null,
+          "bbox": {
+            "x0": 382.48,
+            "y0": 645.1198,
+            "x1": 416.24,
+            "y1": 653.2898,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 382.48,
+              "y0": 645.1198,
+              "x1": 416.24,
+              "y1": 653.2898,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "fact",
+          "content_hash": "",
+          "excerpt": "Revenue (ETB thousands) / 2025 = 412,650",
+          "checked_numbers": ["ETB 412,650 thousand"]
+        },
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 2,
+          "printed_page": null,
+          "bbox": {
+            "x0": 69.44,
+            "y0": 723.46,
+            "x1": 506.95,
+            "y1": 731.63,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 473.47,
+              "y0": 723.46,
+              "x1": 506.95,
+              "y1": 731.63,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 69.44,
+              "y0": 724.69,
+              "x1": 106.32,
+              "y1": 731.6,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "cell",
+          "content_hash": "80c479feafb19ff11202ddb643951f7908fa5020875ebf9687173b9090509a42",
+          "excerpt": "| ETB thousands | 2025 | 2024 |\n| --- | --- | --- |\n| Revenue | 412,650 | 351,980 |\n| Cost of sales | (268,220) | (232,310) |\n| Gross profit | 144,430 | 119,670 |\n| Distribution costs | (31,480) | (27,640) |\n| Administrative expenses | (46,915) | (41,205) |\n| Other income | 3,210 | 2,480 |\n| Operating profit | 69,245 | 53,305 |\n| Finance costs | (8,630) | (9,915) |\n| Profit before tax | 60,615 | 43,390 |\n| Income tax expense | (18,185) | (13,017) |\n| Profit for the year | 42,430 | 30,373 |\n\nIncome tax is charged at 30% of profit before tax. Figures in brackets are expenses.",
+          "checked_numbers": ["ETB 351,980 thousand"]
+        },
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 1,
+          "printed_page": null,
+          "bbox": {
+            "x0": 63.34,
+            "y0": 462.2,
+            "x1": 525.58,
+            "y1": 515.07,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 63.34,
+              "y0": 462.2,
+              "x1": 525.58,
+              "y1": 515.07,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "block",
+          "content_hash": "f287862d482f225f6500fff55e3f1bc87bad1ede2ff76d87a816b542d04c4519",
+          "excerpt": "Revenue rose 17.2% to ETB 412.7 million, led by printing services, which grew 23.9% as two regional banks and a university moved their printing to us. Profit for the year was ETB 42.4 million, up 39.7% from ETB 30.4 million, because sales grew faster than our costs and finance costs fell as we repaid ETB 8.3 million of long-term borrowings.\n\nWe opened a second warehouse in Adama in March and hired 36 people, ending the year with 412 employees. Inventories rose to ETB 58.9 million ahead of the new school year. Cash and cash equivalents ended the year at ETB 36.8 million.\n\nFor the coming year we expect revenue growth of 10 to 12%, with furniture sales supported by the Adama warehouse. The boar",
+          "checked_numbers": ["17.2%"]
+        }
+      ],
+      "usage": {
+        "model": "gpt-4o-mini",
+        "provider": "openai",
+        "llm_calls": 1,
+        "input_tokens": 1968,
+        "output_tokens": 83,
+        "cost_usd": 0.000345,
+        "seconds": 4.764,
+        "first_token_s": 4.515,
+        "stages": {
+          "understand": 0.014,
+          "retrieve": 0.984,
+          "answer": 3.517,
+          "check": 0.249
+        },
+        "cost_by_purpose": {
+          "embed": 0.0,
+          "answer": 0.000345
+        }
+      }
+    },
+    {
+      "question": "What was the profit for the year in 2025 compared with 2024?",
+      "answer": "Profit for the year in 2025 was ETB 42,430 thousand, compared to ETB 30,373 thousand in 2024 [Page 2]. This represents an increase of 39.7% from 2024 to 2025 [Page 1].",
+      "marked": "Profit for the year in 2025 was ETB 42,430 thousand, compared to ETB 30,373 thousand in 2024[[1]]. This represents an increase of 39.7% from 2024 to 2025[[2]].",
+      "status": "answered",
+      "provenance": [
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 2,
+          "printed_page": null,
+          "bbox": {
+            "x0": 69.39,
+            "y0": 538.81,
+            "x1": 506.99,
+            "y1": 547.71,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 387.82,
+              "y0": 539.29,
+              "x1": 416.23,
+              "y1": 547.63,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 69.39,
+              "y0": 538.81,
+              "x1": 148.0,
+              "y1": 547.71,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 478.71,
+              "y0": 539.29,
+              "x1": 506.99,
+              "y1": 547.63,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "cell",
+          "content_hash": "80c479feafb19ff11202ddb643951f7908fa5020875ebf9687173b9090509a42",
+          "excerpt": "| ETB thousands | 2025 | 2024 |\n| --- | --- | --- |\n| Revenue | 412,650 | 351,980 |\n| Cost of sales | (268,220) | (232,310) |\n| Gross profit | 144,430 | 119,670 |\n| Distribution costs | (31,480) | (27,640) |\n| Administrative expenses | (46,915) | (41,205) |\n| Other income | 3,210 | 2,480 |\n| Operating profit | 69,245 | 53,305 |\n| Finance costs | (8,630) | (9,915) |\n| Profit before tax | 60,615 | 43,390 |\n| Income tax expense | (18,185) | (13,017) |\n| Profit for the year | 42,430 | 30,373 |\n\nIncome tax is charged at 30% of profit before tax. Figures in brackets are expenses.",
+          "checked_numbers": ["ETB 42,430 thousand", "ETB 30,373 thousand"]
+        },
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 1,
+          "printed_page": null,
+          "bbox": {
+            "x0": 63.34,
+            "y0": 462.2,
+            "x1": 525.58,
+            "y1": 515.07,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 63.34,
+              "y0": 462.2,
+              "x1": 525.58,
+              "y1": 515.07,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "block",
+          "content_hash": "f287862d482f225f6500fff55e3f1bc87bad1ede2ff76d87a816b542d04c4519",
+          "excerpt": "Revenue rose 17.2% to ETB 412.7 million, led by printing services, which grew 23.9% as two regional banks and a university moved their printing to us. Profit for the year was ETB 42.4 million, up 39.7% from ETB 30.4 million, because sales grew faster than our costs and finance costs fell as we repaid ETB 8.3 million of long-term borrowings.\n\nWe opened a second warehouse in Adama in March and hired 36 people, ending the year with 412 employees. Inventories rose to ETB 58.9 million ahead of the new school year. Cash and cash equivalents ended the year at ETB 36.8 million.\n\nFor the coming year we expect revenue growth of 10 to 12%, with furniture sales supported by the Adama warehouse. The boar",
+          "checked_numbers": ["39.7%"]
+        }
+      ],
+      "usage": {
+        "model": "gpt-4o-mini",
+        "provider": "openai",
+        "llm_calls": 2,
+        "input_tokens": 2964,
+        "output_tokens": 183,
+        "cost_usd": 0.000555,
+        "seconds": 10.905,
+        "first_token_s": 10.719,
+        "stages": {
+          "understand": 5.42,
+          "retrieve": 0.466,
+          "answer": 4.833,
+          "check": 0.186
+        },
+        "cost_by_purpose": {
+          "plan": 0.000134,
+          "embed": 0.0,
+          "answer": 0.00042
+        }
+      }
+    },
+    {
+      "question": "How much cash did the company hold at 30 June 2025?",
+      "answer": "Cash and cash equivalents at 30 June 2025 were ETB 36,845 thousand [Page 3].",
+      "marked": "Cash and cash equivalents at 30 June 2025 were ETB 36,845 thousand[[1]].",
+      "status": "answered",
+      "provenance": [
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 3,
+          "printed_page": null,
+          "bbox": {
+            "x0": 69.17,
+            "y0": 585.12,
+            "x1": 416.31,
+            "y1": 593.91,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 388.04,
+              "y0": 585.66,
+              "x1": 416.31,
+              "y1": 593.83,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 69.17,
+              "y0": 585.12,
+              "x1": 182.38,
+              "y1": 593.91,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "cell",
+          "content_hash": "d91b1e18669edf483cc90d254a7fc86a440d1ef832997bba885a2de5d33ef3f6",
+          "excerpt": "| ETB thousands | 2025 | 2024 |\n| --- | --- | --- |\n| Non-current assets |  |  |\n| Property, plant and equipment | 128,400 | 119,750 |\n| Intangible assets | 6,250 | 7,100 |\n| Total non-current assets | 134,650 | 126,850 |\n| Current assets |  |  |\n| Inventories | 58,920 | 51,230 |\n| Trade and other receivables | 47,310 | 39,870 |\n| Cash and cash equivalents | 36,845 | 24,115 |\n| Total current assets | 143,075 | 115,215 |\n| Total assets | 277,725 | 242,065 |\n| Equity |  |  |\n| Share capital | 100,000 | 100,000 |\n| Retained earnings | 92,640 | 70,210 |\n| Total equity | 192,640 | 170,210 |\n| Liabilities |  |  |\n| Long-term borrowings | 41,500 | 49,800 |\n| Trade and other payables | 25,400 | 9,03",
+          "checked_numbers": ["ETB 36,845 thousand"]
+        }
+      ],
+      "usage": {
+        "model": "gpt-4o-mini",
+        "provider": "openai",
+        "llm_calls": 2,
+        "input_tokens": 2514,
+        "output_tokens": 97,
+        "cost_usd": 0.000436,
+        "seconds": 5.348,
+        "first_token_s": 5.163,
+        "stages": {
+          "understand": 2.199,
+          "retrieve": 0.449,
+          "answer": 2.515,
+          "check": 0.185
+        },
+        "cost_by_purpose": {
+          "plan": 0.000112,
+          "embed": 0.0,
+          "answer": 0.000324
+        }
+      }
+    },
+    {
+      "question": "Which segment grew fastest in 2025?",
+      "answer": "The segment that grew fastest in 2025 was printing services, which increased by 23.9% from ETB 79,410 thousand in 2024 to ETB 98,350 thousand in 2025 [Page 1][Page 4].",
+      "marked": "The segment that grew fastest in 2025 was printing services, which increased by 23.9% from ETB 79,410 thousand in 2024 to ETB 98,350 thousand in 2025[[1]][[2]].",
+      "status": "answered",
+      "provenance": [
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 1,
+          "printed_page": null,
+          "bbox": {
+            "x0": 63.34,
+            "y0": 462.2,
+            "x1": 525.58,
+            "y1": 515.07,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 63.34,
+              "y0": 462.2,
+              "x1": 525.58,
+              "y1": 515.07,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "block",
+          "content_hash": "f287862d482f225f6500fff55e3f1bc87bad1ede2ff76d87a816b542d04c4519",
+          "excerpt": "Revenue rose 17.2% to ETB 412.7 million, led by printing services, which grew 23.9% as two regional banks and a university moved their printing to us. Profit for the year was ETB 42.4 million, up 39.7% from ETB 30.4 million, because sales grew faster than our costs and finance costs fell as we repaid ETB 8.3 million of long-term borrowings.\n\nWe opened a second warehouse in Adama in March and hired 36 people, ending the year with 412 employees. Inventories rose to ETB 58.9 million ahead of the new school year. Cash and cash equivalents ended the year at ETB 36.8 million.\n\nFor the coming year we expect revenue growth of 10 to 12%, with furniture sales supported by the Adama warehouse. The boar",
+          "checked_numbers": ["23.9%"]
+        },
+        {
+          "document_name": "sample-annual-report.pdf",
+          "page_number": 4,
+          "printed_page": null,
+          "bbox": {
+            "x0": 69.42,
+            "y0": 704.41,
+            "x1": 506.95,
+            "y1": 713.23,
+            "page_width": 595.2756,
+            "page_height": 841.8898
+          },
+          "boxes": [
+            {
+              "x0": 478.8,
+              "y0": 705.06,
+              "x1": 506.95,
+              "y1": 713.23,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 69.42,
+              "y0": 704.41,
+              "x1": 138.0,
+              "y1": 713.2,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            },
+            {
+              "x0": 388.04,
+              "y0": 705.06,
+              "x1": 416.24,
+              "y1": 713.23,
+              "page_width": 595.2756,
+              "page_height": 841.8898
+            }
+          ],
+          "box_kind": "cell",
+          "content_hash": "f6734dd253d320804bfb4fa65b4fe0bbc6b5e6898d32bab5f1b26e1f11142238",
+          "excerpt": "| ETB thousands | 2025 | 2024 |\n| --- | --- | --- |\n| Office supplies | 236,480 | 214,060 |\n| Printing services | 98,350 | 79,410 |\n| Furniture | 77,820 | 58,510 |\n| Total revenue | 412,650 | 351,980 |\n\nOffice supplies are sold through our three shops in Addis Ababa and to institutional customers on contract. Printing services cover reports, forms and packaging. Furniture is made to order in our Bole workshop.",
+          "checked_numbers": ["ETB 79,410 thousand", "ETB 98,350 thousand"]
+        }
+      ],
+      "usage": {
+        "model": "gpt-4o-mini",
+        "provider": "openai",
+        "llm_calls": 2,
+        "input_tokens": 2654,
+        "output_tokens": 119,
+        "cost_usd": 0.00047,
+        "seconds": 5.803,
+        "first_token_s": 5.612,
+        "stages": {
+          "understand": 1.818,
+          "retrieve": 0.45,
+          "answer": 3.344,
+          "check": 0.191
+        },
+        "cost_by_purpose": {
+          "plan": 0.000114,
+          "embed": 0.0,
+          "answer": 0.000356
+        }
+      }
+    }
+  ]
+}

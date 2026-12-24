@@ -7,12 +7,13 @@ import logging
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
-from src.api.dependencies import get_current_user_id, get_user_id_header_or_query
-from src.api.ownership import AccessDeniedError
+from src.api.dependencies import get_principal, get_principal_or_file_link
+from src.db.repos import AccessDeniedError, Principal
 
 from src.api.schemas import (
     ChatRequest,
     ChatResponse,
+    DocumentInfo,
     DocumentListResponse,
     HealthResponse,
     HistoryResponse,
@@ -20,13 +21,24 @@ from src.api.schemas import (
     UploadResponse,
 )
 from src.api.services import (
+    DocumentNotReadyError,
+    document_events,
+    document_ledger,
+    document_link,
     fetch_history,
+    get_document_status,
     get_pdf_file_path,
     list_documents,
     list_threads,
+    model_catalog,
+    prepare_chat,
     process_upload,
     run_chat,
+    run_chat_stream,
+    suggested_questions,
+    usage_report,
 )
+from src.llm.errors import LLMError, ModelNotAvailableError, SpendingCapError
 
 logger = logging.getLogger("docmind.api")
 
@@ -46,15 +58,21 @@ def health() -> HealthResponse:
 @upload_router.post(
     "/upload",
     response_model=UploadResponse,
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
 )
-async def upload_pdf(
+def upload_pdf(
     file: UploadFile = File(...),
-    user_id: str = Depends(get_current_user_id),
+    principal: Principal = Depends(get_principal),
 ) -> UploadResponse:
-    """Accept a PDF, run Triage -> Extract -> Chunk -> Index, return the profile."""
+    """Store a PDF and queue it; the worker reads it in the background.
+
+    A plain ``def`` on purpose: FastAPI runs it in a worker thread, so a slow
+    disk never blocks the event loop (and with it every other request).
+    """
     try:
-        return process_upload(file, user_id=user_id)
+        return process_upload(file, principal=principal)
+    except SpendingCapError as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -74,10 +92,10 @@ async def upload_pdf(
 
 
 @upload_router.get("/documents", response_model=DocumentListResponse)
-def get_documents(user_id: str = Depends(get_current_user_id)) -> DocumentListResponse:
-    """List all ingested document profiles."""
+def get_documents(principal: Principal = Depends(get_principal)) -> DocumentListResponse:
+    """List the documents in the caller's account."""
     try:
-        return list_documents(user_id=user_id)
+        return list_documents(principal=principal)
     except Exception as exc:
         logger.exception("list documents failed")
         raise HTTPException(
@@ -86,20 +104,50 @@ def get_documents(user_id: str = Depends(get_current_user_id)) -> DocumentListRe
         ) from exc
 
 
+@upload_router.get("/documents/{doc_id}", response_model=DocumentInfo)
+def get_document(doc_id: str, principal: Principal = Depends(get_principal)) -> DocumentInfo:
+    """Status and progress of one document (queued, processing, indexed, failed)."""
+    try:
+        return get_document_status(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.get("/documents/{doc_id}/events")
+def get_document_events(doc_id: str, principal: Principal = Depends(get_principal_or_file_link)):
+    """Server-Sent Events with progress until the document is ready or failed.
+
+    Accepts a short-lived ``?sig=`` link because a browser EventSource cannot send headers.
+    """
+    from starlette.responses import StreamingResponse
+
+    try:
+        stream = document_events(doc_id, principal=principal)
+        first = next(stream)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+    def gen():
+        yield first
+        yield from stream
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
 @upload_router.get("/documents/{doc_id}/pdf")
 def get_pdf(
     doc_id: str,
-    user_id: str = Depends(get_user_id_header_or_query),
+    principal: Principal = Depends(get_principal_or_file_link),
 ):
-    """Serve the raw PDF of a document the caller owns.
+    """Serve the stored PDF of a document in the caller's account.
 
-    Login is required. The token may come from the Authorization header or,
-    for the in-browser viewer, a ``token`` query parameter (to be replaced by
-    short-lived signed URLs in milestone M9). Documents the caller does not own
+    Login is required: the Authorization header (the in-app viewer fetches
+    with it), or a ten-minute ``?sig=`` link from ``POST /documents/{id}/link``
+    for opening the file in a new tab. Documents the caller does not own
     return 404, exactly like documents that do not exist.
     """
     try:
-        pdf_path = get_pdf_file_path(doc_id, user_id=user_id)
+        pdf_path = get_pdf_file_path(doc_id, principal=principal)
         return FileResponse(
             path=str(pdf_path),
             media_type="application/pdf",
@@ -123,73 +171,105 @@ def get_pdf(
         ) from exc
 
 
-@chat_router.post("/chat", response_model=ChatResponse)
-def chat(payload: ChatRequest, user_id: str = Depends(get_current_user_id)) -> ChatResponse:
-    """Ask the Query Agent (memory via thread_id; optional document pin)."""
+@upload_router.post("/documents/{doc_id}/link")
+def pdf_link(doc_id: str, principal: Principal = Depends(get_principal)) -> dict:
+    """A ten-minute link to the document's PDF, for opening it in a new tab."""
     try:
-        return run_chat(payload, user_id=user_id)
+        return document_link(doc_id, principal=principal)
     except AccessDeniedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Thread or document not found.",
-        ) from exc
-    except RuntimeError as exc:
-        # Missing LLM keys / misconfigured providers.
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from exc
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.get("/documents/{doc_id}/ledger")
+def page_ledger(doc_id: str, principal: Principal = Depends(get_principal)) -> dict:
+    """How each page of the document was read: engine, confidence, time, cost and flags."""
+    try:
+        return document_ledger(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.get("/documents/{doc_id}/questions")
+def document_questions(doc_id: str, principal: Principal = Depends(get_principal)) -> dict:
+    """Three questions to start a chat with, built from the document's tables and headings."""
+    try:
+        return suggested_questions(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+def _prepare_or_raise(payload: ChatRequest, principal: Principal):
+    """Checks that become status codes; they run before an answer (or a stream) starts."""
+    try:
+        return prepare_chat(payload, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread or document not found.") from exc
+    except DocumentNotReadyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except SpendingCapError as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from exc
+    except ModelNotAvailableError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except RuntimeError as exc:  # no model configured on this server
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+
+@chat_router.post("/chat", response_model=ChatResponse)
+def chat(payload: ChatRequest, principal: Principal = Depends(get_principal)) -> ChatResponse:
+    """Ask a question (memory via thread_id; optional document pin, model and mode)."""
+    prepared = _prepare_or_raise(payload, principal)
+    try:
+        return run_chat(payload, principal=principal, prepared=prepared)
+    except LLMError as exc:
+        # a provider failure is an error, not "not found in the document"
+        raise HTTPException(status_code=exc.http_status, detail=exc.user_message()) from exc
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread or document not found.") from exc
     except Exception as exc:
         logger.exception("chat failed thread_id=%s", payload.thread_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat failed: {exc}",
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Chat failed.") from exc
 
 
 @chat_router.post("/chat/stream")
-def chat_stream(payload: ChatRequest, user_id: str = Depends(get_current_user_id)):
-    """Stream Query Agent response token by token via Server-Sent Events."""
+def chat_stream(payload: ChatRequest, principal: Principal = Depends(get_principal)):
+    """The answer as Server-Sent Events, token by token as the model writes it.
+
+    Everything that can be refused (access, document not ready, spending cap,
+    unknown model) is checked before the stream starts: once a 200 and the
+    SSE headers are sent, an error can only be an ``error`` event.
+    """
     from starlette.responses import StreamingResponse
-    from src.api.services import authorize_chat, run_chat_stream
 
-    # Access is checked before the stream starts: once a 200 and the SSE
-    # headers are sent, an error can no longer become a proper status code.
-    try:
-        authorize_chat(payload, user_id=user_id)
-    except AccessDeniedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Thread or document not found.",
-        ) from exc
+    prepared = _prepare_or_raise(payload, principal)
+    return StreamingResponse(
+        run_chat_stream(payload, principal=principal, prepared=prepared),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
+
+@chat_router.get("/models")
+def models(principal: Principal = Depends(get_principal)) -> dict:  # noqa: ARG001 - signed-in users only
+    """The models this server can answer with: price per 1M tokens (and when it was checked),
+    capabilities, free tier, what the provider does with prompts, and golden-set results."""
+    return model_catalog()
+
+
+@chat_router.get("/usage")
+def usage(principal: Principal = Depends(get_principal)) -> dict:
+    """This account's model spending this month, against its cap."""
     try:
-        return StreamingResponse(
-            run_chat_stream(payload, user_id=user_id),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-            },
-        )
+        return usage_report(principal=principal)
     except Exception as exc:
-        logger.exception("chat_stream failed thread_id=%s", payload.thread_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat stream failed: {exc}",
-        ) from exc
+        logger.exception("usage report failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Usage report failed.") from exc
 
 
 @chat_router.get("/history/{thread_id}", response_model=HistoryResponse)
-def history(thread_id: str, user_id: str = Depends(get_current_user_id)) -> HistoryResponse:
-    """Return prior turns for a conversation thread from the checkpointer."""
+def history(thread_id: str, principal: Principal = Depends(get_principal)) -> HistoryResponse:
+    """Return prior turns for one of the caller's conversation threads."""
     try:
-        return fetch_history(thread_id, user_id=user_id)
+        return fetch_history(thread_id, principal=principal)
     except AccessDeniedError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -209,10 +289,10 @@ def history(thread_id: str, user_id: str = Depends(get_current_user_id)) -> Hist
 
 
 @chat_router.get("/threads", response_model=ThreadListResponse)
-def get_threads(user_id: str = Depends(get_current_user_id)) -> ThreadListResponse:
-    """List active thread IDs and summary titles from SQLite checkpointer."""
+def get_threads(principal: Principal = Depends(get_principal)) -> ThreadListResponse:
+    """List the caller's conversation threads, most recent first."""
     try:
-        return list_threads(user_id=user_id)
+        return list_threads(principal=principal)
     except Exception as exc:
         logger.exception("list threads failed")
         raise HTTPException(

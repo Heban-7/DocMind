@@ -1,24 +1,41 @@
 import type { Metadata } from "next";
+import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next, Bricolage_Grotesque, Noto_Sans_Ethiopic, Source_Serif_4 } from "next/font/google";
+
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { AuthProvider } from "@/context/AuthContext";
+import { UploadProvider } from "@/context/UploadContext";
 import "./globals.css";
 
-const geistSans = { variable: "--font-geist-sans" };
-const geistMono = { variable: "--font-geist-mono" };
-const inter = { variable: "--font-inter" };
+// Self-hosted by next/font: no request to Google from the browser, no layout shift.
+// Atkinson Hyperlegible keeps easily confused characters apart (0 and O, 1, l and I).
+const sans = Atkinson_Hyperlegible_Next({ subsets: ["latin", "latin-ext"], variable: "--font-atkinson", display: "swap" });
+// headings: a grotesque with some character, set tight at large sizes
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
+const mono = Atkinson_Hyperlegible_Mono({ subsets: ["latin"], variable: "--font-atkinson-mono", display: "swap", preload: false });
+// words quoted from a document
+const serif = Source_Serif_4({ subsets: ["latin", "latin-ext"], variable: "--font-source-serif", display: "swap", preload: false });
+// Amharic in the corpus' forms and statements
+const ethiopic = Noto_Sans_Ethiopic({ subsets: ["ethiopic"], variable: "--font-ethiopic", display: "swap", preload: false });
+
+// The address the site is served from, for absolute links in shared previews.
+// Unset, Next.js uses the Vercel deployment address, or localhost in development.
+const site = process.env.NEXT_PUBLIC_SITE_URL;
+
+const description =
+  "DocMind reads annual reports, audited statements and scans, answers in plain language, and boxes every figure it cites on the page that prints it.";
 
 export const metadata: Metadata = {
-  title: "DocMind | Enterprise Document Intelligence",
-  description:
-    "An agentic AI pipeline that ingests complex PDFs, financial reports, and scanned files with spatial provenance and zero-trust verification.",
-  icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
-    apple: "/logo.jpg",
+  ...(site ? { metadataBase: new URL(site) } : {}),
+  title: "DocMind | Answers from financial reports, with the source boxed",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "DocMind",
+    title: "DocMind: answers from financial reports, with the source boxed",
+    description,
   },
+  twitter: { card: "summary_large_image" },
 };
-
-import { UploadProvider } from "@/context/UploadContext";
-import { AuthProvider } from "@/context/AuthContext";
 
 export default function RootLayout({
   children,
@@ -26,11 +43,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} scroll-smooth`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      data-scroll-behavior="smooth"
+      className={`${sans.variable} ${display.variable} ${mono.variable} ${serif.variable} ${ethiopic.variable} scroll-smooth`}
+    >
       <head>
-        <link rel="icon" href="/logo.jpg" type="image/jpeg" />
-        <link rel="shortcut icon" href="/logo.jpg" type="image/jpeg" />
-        <link rel="apple-touch-icon" href="/logo.jpg" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -49,13 +68,9 @@ export default function RootLayout({
             `,
           }}
         />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-          rel="stylesheet"
-        />
       </head>
 
-      <body className="bg-background text-on-background font-body-md overflow-x-hidden selection:bg-primary/30 transition-colors duration-300">
+      <body className="bg-paper text-ink font-sans overflow-x-hidden">
         <ThemeProvider>
           <AuthProvider>
             <UploadProvider>{children}</UploadProvider>
@@ -63,8 +78,5 @@ export default function RootLayout({
         </ThemeProvider>
       </body>
     </html>
-
   );
 }
-
-

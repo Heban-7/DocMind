@@ -1,13 +1,23 @@
-"""Phase 4 pipeline helpers (indexing / query glue) + shared ingest."""
+"""Ingest pipeline: submit (store + queue), then extract -> chunk -> index into a tenant's stores."""
 
-from src.pipeline.ingest import IngestResult, ingest_pdf
-from src.pipeline.phase4 import Phase4IndexResult, build_query_indexes, resolve_pdf_path
+from src.pipeline.ingest import (
+    IndexResult,
+    IngestResult,
+    TooManyPagesError,
+    index_document,
+    ingest_document,
+    process_document,
+    sha256_file,
+    submit_document,
+)
 
 __all__ = [
+    "IndexResult",
     "IngestResult",
-    "Phase4IndexResult",
-    "build_query_indexes",
-    "ingest_pdf",
-    "resolve_pdf_path",
+    "TooManyPagesError",
+    "index_document",
+    "ingest_document",
+    "process_document",
+    "sha256_file",
+    "submit_document",
 ]
-

@@ -1,0 +1,76 @@
+{
+  "question": "What was revenue in 2025, and how much did it grow?",
+  "marked": "Revenue in 2025 was ETB 412,650 thousand[[1]]. It grew from ETB 351,980 thousand in 2024, which is an increase of 17.2%[[2]][[3]].",
+  "model": "gpt-4o-mini",
+  "seconds": 4.764,
+  "cost_usd": 0.000345,
+  "page_count": 4,
+  "pages": {
+    "1": {
+      "src": "/landing/sample-page-1.webp",
+      "width": 1120,
+      "height": 764
+    },
+    "2": {
+      "src": "/landing/sample-page-2.webp",
+      "width": 1120,
+      "height": 764
+    }
+  },
+  "marks": [
+    {
+      "n": 1,
+      "page": 1,
+      "kind": "fact",
+      "checked": [
+        "ETB 412,650 thousand"
+      ],
+      "boxes": [
+        {
+          "left": 65.984,
+          "top": 41.648,
+          "width": 7.318,
+          "height": 3.457
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "page": 2,
+      "kind": "cell",
+      "checked": [
+        "ETB 351,980 thousand"
+      ],
+      "boxes": [
+        {
+          "left": 83.618,
+          "top": 17.972,
+          "width": 7.264,
+          "height": 3.457
+        },
+        {
+          "left": 5.318,
+          "top": 17.98,
+          "width": 7.922,
+          "height": 3.099
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "page": 1,
+      "kind": "block",
+      "checked": [
+        "17.2%"
+      ],
+      "boxes": [
+        {
+          "left": 4.136,
+          "top": 80.915,
+          "width": 90.357,
+          "height": 16.156
+        }
+      ]
+    }
+  ]
+}

@@ -1,187 +1,233 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import DashboardSidebar from "@/components/layout/DashboardSidebar";
-import DashboardHeader from "@/components/layout/DashboardHeader";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+
+import ChatInput, { type SearchScope } from "@/components/chat/ChatInput";
 import ChatMessage from "@/components/chat/ChatMessage";
-import ChatInput from "@/components/chat/ChatInput";
+import DocumentChip from "@/components/chat/DocumentChip";
+import { EvidenceDock, EvidenceProvider, useEvidence } from "@/components/chat/EvidenceView";
+import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
+import StarterQuestions from "@/components/chat/StarterQuestions";
 import WelcomeState from "@/components/chat/WelcomeState";
+import AppShell from "@/components/layout/AppShell";
+import { LibraryProvider, useLibrary } from "@/components/layout/Library";
+import Icon from "@/components/ui/Icon";
+import IconButton from "@/components/ui/IconButton";
 import { useChat } from "@/hooks/useChat";
 import { useUpload } from "@/hooks/useUpload";
-import { useThreads } from "@/hooks/useThreads";
-import { useAuth } from "@/context/AuthContext";
+import { displayFileName } from "@/lib/boxes";
+import type { DocumentInfo } from "@/lib/types";
 
-import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
+const NO_DOCUMENT_REPLY =
+  "You have not uploaded a document yet, so there is nothing to search. Upload a PDF with the paperclip button " +
+  "below or Upload a PDF in the library, then ask again.";
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  return (
+    <LibraryProvider>
+      <EvidenceProvider>
+        <Suspense fallback={null}>
+          <Chat />
+        </Suspense>
+      </EvidenceProvider>
+    </LibraryProvider>
+  );
+}
 
-  // All custom hooks called unconditionally at top level
-  const { messages, isLoading, error: chatError, threadId, activeDocId, send, loadThread, newChat } = useChat();
-  const { uploadState, uploadingThreadId, selectedFile, error: uploadError, upload, getThreadDocument, setThreadDocument } = useUpload();
-  const { threads, refresh: refreshThreads } = useThreads();
+function Chat() {
+  const search = useSearchParams();
+  const { documents, refreshThreads, refreshDocuments } = useLibrary();
+  const { messages, isLoading, error: chatError, threadId, activeDocId, send, loadThread, newChat, answerLocally } = useChat();
+  const {
+    uploadState,
+    uploadingThreadId,
+    selectedFile,
+    error: uploadError,
+    upload,
+    getThreadDocument,
+    setThreadDocument,
+    progress,
+    progressLabel,
+    pendingFile,
+    setPendingFile,
+  } = useUpload();
+  const { close: closeEvidence } = useEvidence();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [federatedSearch, setFederatedSearch] = useState(false);
-  const [auditMode, setAuditMode] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("gpt-4o");
-  const [activeError, setActiveError] = useState<string | null>(null);
+  const [scope, setScope] = useState<SearchScope>("report");
+  const [strict, setStrict] = useState(false);
+  const [selectedModel, setSelectedModel] = useState(""); // "" = the server default (GET /models)
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
-  // Auth guard: redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.replace("/login");
-    }
-  }, [authLoading, isAuthenticated, router]);
-
-  // Strictly resolve document ONLY for this exact thread
   const activeDoc = getThreadDocument(threadId);
   const isCurrentThreadUploading = uploadingThreadId === threadId && uploadState !== "idle";
+  const uploadingNow = isCurrentThreadUploading && uploadState !== "indexed";
 
-  // Sync errors to banner state
-  useEffect(() => {
-    if (chatError) setActiveError(chatError);
-    else if (uploadError) setActiveError(uploadError);
-  }, [chatError, uploadError]);
-
-  // Auto-scroll to bottom on new messages
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, uploadState]);
-
-  // Show loading while checking auth
-  if (authLoading || !isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#03050f]">
-        <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-          <span className="material-symbols-outlined animate-spin">progress_activity</span>
-          <span className="text-sm font-medium">Verifying authentication...</span>
-        </div>
-      </div>
-    );
-  }
-
-  const handleSend = async (text: string, modelOverride?: string) => {
-    const targetModel = modelOverride || selectedModel;
-    const currentDocId = activeDoc?.document_id || activeDocId;
-    const isFederated = federatedSearch || !currentDocId;
-    const targetDocId = isFederated ? undefined : currentDocId;
-    await send(text, targetDocId, {
-      federatedSearch: isFederated,
-      auditMode,
-      model: targetModel,
-    });
-    refreshThreads();
-  };
+  const latestError = chatError || null;
+  const activeError = latestError && latestError !== dismissedError ? latestError : null;
 
   const handleUpload = async (file: File) => {
+    setDismissedError(null);
     const doc = await upload(file, threadId);
     if (doc) {
       setThreadDocument(threadId, doc);
+      setScope("report");
     }
+    refreshDocuments();
     refreshThreads();
   };
 
   const handleSelectThread = async (id: string) => {
+    closeEvidence();
     const res = await loadThread(id);
-    if (res?.document_info) {
-      setThreadDocument(id, res.document_info);
-    }
+    if (res?.document_info) setThreadDocument(id, res.document_info);
+    setScope(res?.document_info ? "report" : "all");
+    window.history.replaceState(null, "", `/dashboard?thread=${encodeURIComponent(id)}`);
   };
 
+  const handleNewChat = () => {
+    closeEvidence();
+    newChat();
+    setScope("report");
+    window.history.replaceState(null, "", "/dashboard");
+  };
+
+  // a chat opened from a link (/dashboard?thread=...), or a file chosen on another page
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    const id = search.get("thread");
+    // after this render: opening a chat sets state
+    if (id) setTimeout(() => void handleSelectThread(id), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!pendingFile) return;
+    const file = pendingFile;
+    const t = setTimeout(() => {
+      setPendingFile(null);
+      void handleUpload(file);
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFile]);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messages, uploadState]);
+
+  const handleSend = async (text: string, modelOverride?: string) => {
+    const currentDocId = activeDoc?.document_id || activeDocId;
+    // nothing uploaded yet: say so here instead of searching an empty library
+    if (!currentDocId && documents !== null && documents.length === 0) {
+      answerLocally(text, NO_DOCUMENT_REPLY);
+      return;
+    }
+    const allReports = scope === "all" || !currentDocId;
+    await send(text, allReports ? undefined : currentDocId, {
+      federatedSearch: allReports,
+      auditMode: strict && !allReports,
+      model: modelOverride || selectedModel,
+    });
+    refreshThreads();
+  };
+
+  const handlePickDocument = (doc: DocumentInfo) => {
+    setScope("report");
+    setThreadDocument(threadId, doc);
+  };
+
+  // what a screen reader hears when an answer finishes
+  const last = messages[messages.length - 1];
+  const announcement = isLoading
+    ? "DocMind is answering."
+    : last?.role === "ai" && last.content
+      ? last.status === "not_found"
+        ? "Answer ready: not found in the document."
+        : "Answer ready."
+      : "";
+
+  const title = activeDoc ? displayFileName(activeDoc.file_name) : uploadingNow && selectedFile ? displayFileName(selectedFile.name) : "New chat";
+
   return (
-    <>
-      {/* Sidebar */}
-      <DashboardSidebar
-        onNewChat={newChat}
-        threads={threads}
-        activeThreadId={threadId}
-        onSelectThread={handleSelectThread}
-        onUpload={handleUpload}
-        uploadState={isCurrentThreadUploading ? uploadState : "idle"}
-      />
+    <AppShell
+      title={title}
+      fullBleed
+      rail={{
+        activeThreadId: threadId,
+        onSelectThread: handleSelectThread,
+        onNewChat: handleNewChat,
+        onUpload: handleUpload,
+        uploadState: isCurrentThreadUploading ? uploadState : "idle",
+      }}
+    >
+      {activeError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-query/40 bg-query-wash px-4 py-2 text-small text-query sm:px-6"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Icon name="error" size={18} />
+            <span>{activeError}</span>
+          </span>
+          <IconButton icon="close" label="Dismiss the error" size="sm" onClick={() => setDismissedError(latestError)} />
+        </div>
+      )}
 
-      {/* Main Content Canvas */}
-      <main className="flex-1 md:ml-[280px] h-screen flex flex-col bg-slate-50 dark:bg-[#03050f] text-slate-900 dark:text-white relative transition-colors">
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <section ref={scrollRef} aria-label="Conversation" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
+            <div className="flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10">
+              {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
+                <WelcomeState documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
+              )}
 
-        {/* Header */}
-        <DashboardHeader
-          federatedSearch={federatedSearch}
-          onToggleFederated={() => {
-            setFederatedSearch((prev) => {
-              const next = !prev;
-              if (next) setAuditMode(false);
-              return next;
-            });
-          }}
-          auditMode={auditMode}
-          onToggleAudit={() => {
-            setAuditMode((prev) => {
-              const next = !prev;
-              if (next) setFederatedSearch(false);
-              return next;
-            });
-          }}
-        />
+              {isCurrentThreadUploading && (uploadingNow || uploadState === "error") ? (
+                <ProcessingProgressMessage
+                  fileName={selectedFile?.name || "Document.pdf"}
+                  fileSizeMb={selectedFile ? (selectedFile.size / (1024 * 1024)).toFixed(2) : null}
+                  uploadState={uploadState}
+                  progress={progress}
+                  progressLabel={progressLabel}
+                  error={uploadError}
+                  onRetry={selectedFile ? () => void handleUpload(selectedFile) : undefined}
+                />
+              ) : activeDoc ? (
+                <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} />
+              ) : null}
 
-        {/* Error Alert Banner */}
-        {activeError && (
-          <div className="bg-red-500/10 border-b border-red-500/30 text-red-700 px-lg py-sm flex items-center justify-between z-20 text-body-sm">
-            <div className="flex items-center gap-sm">
-              <span className="material-symbols-outlined text-[18px]">error</span>
-              <span>{activeError}</span>
+              {activeDoc && !uploadingNow && messages.length === 0 && !isLoading && (
+                <StarterQuestions docId={activeDoc.document_id} onAsk={(q) => void handleSend(q)} />
+              )}
+
+              <div className="space-y-10 pb-4">
+                {messages.map((msg) => (
+                  <ChatMessage key={msg.id} message={msg} />
+                ))}
+              </div>
             </div>
-            <button
-              onClick={() => setActiveError(null)}
-              className="hover:bg-red-500/20 p-1 rounded transition-colors"
-            >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
-          </div>
-        )}
+          </section>
 
-        {/* Chat Workspace Area */}
-        <section ref={scrollRef} className="flex-1 overflow-y-auto flex flex-col items-center">
-          <div className="w-full max-w-[800px] px-lg py-xl flex-1 flex flex-col">
-            {/* Welcome State (shown when no messages, no upload in progress, and no document bound to this thread) */}
-            {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
-              <WelcomeState onSuggestionClick={handleSend} />
-            )}
+          <p className="sr-only" role="status" aria-live="polite">
+            {announcement}
+          </p>
 
-            {/* Inline Document Processing Progress Card / Attached Document Banner */}
-            {(isCurrentThreadUploading || activeDoc) && (
-              <ProcessingProgressMessage
-                fileName={activeDoc?.file_name || (isCurrentThreadUploading ? selectedFile?.name : null) || "Document.pdf"}
-                fileSizeMb={selectedFile && isCurrentThreadUploading ? (selectedFile.size / (1024 * 1024)).toFixed(2) : null}
-                uploadState={isCurrentThreadUploading ? uploadState : "indexed"}
-                strategyTier={activeDoc?.strategy_tier}
-              />
-            )}
-
-            {/* Chat Messages */}
-            <div className="space-y-xl pb-32">
-              {messages.map((msg) => (
-                <ChatMessage key={msg.id} message={msg} selectedModel={selectedModel} />
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Input Bar */}
-        <ChatInput
-          onSend={handleSend}
-          isLoading={isLoading}
-          onAttachFile={handleUpload}
-          selectedModel={selectedModel}
-          onSelectModel={setSelectedModel}
-        />
-
-        {/* Decorative Background Element */}
-        <div className="fixed top-0 right-0 -z-10 w-1/3 h-1/3 opacity-20 pointer-events-none blur-[100px] bg-gradient-to-br from-primary to-secondary" />
-      </main>
-    </>
+          <ChatInput
+            onSend={handleSend}
+            isLoading={isLoading}
+            onAttachFile={handleUpload}
+            selectedModel={selectedModel}
+            onSelectModel={setSelectedModel}
+            scope={scope}
+            onScope={setScope}
+            hasReport={!!(activeDoc?.document_id || activeDocId)}
+            strict={strict}
+            onStrict={setStrict}
+          />
+        </div>
+        <EvidenceDock />
+      </div>
+    </AppShell>
   );
 }

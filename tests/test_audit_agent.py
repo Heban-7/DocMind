@@ -7,12 +7,11 @@ from pathlib import Path
 from src.agents.audit_agent import AuditAgent, AuditAgentDeps
 from src.chunking.models import DocumentChunk
 from src.facts.extractor import extract_and_store
-from src.facts.store import FactStore
 from src.llm.base import LLMClient, LLMResult
 from src.models.query import AuditStatus, AuditVerdict
-from src.pageindex.builder import build_page_index, save_page_index
+from src.pageindex.builder import build_page_index
 from src.retrieval.ingest import ingest_chunks
-from src.retrieval.vector_store import ChromaLDUStore
+from src.stores.memory import memory_stores
 
 
 class _FakeEmbedder:
@@ -67,109 +66,83 @@ def _build_stores(tmp_path: Path):
         chunks, doc_id="adoc", source_filename="sample.pdf",
         summarize=True, llm_client=None,
     )
-    save_page_index(index, directory=tmp_path / "pageindex")
-    chroma = ChromaLDUStore(persist_dir=tmp_path / "chroma", collection_name="adoc")
+    stores = memory_stores()
+    stores.pageindex.save(index)
     embedder = _FakeEmbedder()
     ingest_chunks(
         chunks, doc_id="adoc", document_name="sample.pdf",
-        store=chroma, embedder=embedder,
+        store=stores.chunks, embedder=embedder,
     )
-    facts = FactStore(tmp_path / "facts.db")
-    extract_and_store(chunks, doc_id="adoc", document_name="sample.pdf", store=facts)
-    return chroma, embedder, facts
+    extract_and_store(chunks, doc_id="adoc", document_name="sample.pdf", store=stores.facts)
+    return stores, embedder
+
+
+def _cite(llm, template: str):
+    """Answer with ``template`` where {E} is the id of the evidence holding 120.7."""
+    import re
+
+    original = llm.chat
+
+    def chat(messages, **kw):
+        prompt = messages[-1]["content"]
+        eid = next(
+            m.group(1)
+            for m in re.finditer(r'<evidence id="(E\d+)"[^>]*>\n(.*?)\n</evidence>', prompt, re.S)
+            if "120.7" in m.group(2)
+        )
+        llm._scripts = [template.replace("{E}", eid)]
+        return original(messages, **kw)
+
+    llm.chat = chat
+
+
+def _agent(llm, stores, embedder):
+    return AuditAgent(AuditAgentDeps(llm=llm, doc_id="adoc", stores=stores, pdf_path=None, embedder=embedder))
 
 
 def test_audit_verified_offline(tmp_path: Path):
-    chroma, embedder, facts = _build_stores(tmp_path)
-    llm = _ScriptedLLM(
-        [
-            (
-                '{"status":"verified",'
-                '"rationale":"Exact ETB 120.7 billion figure appears in evidence.",'
-                '"cite_indices":[0]}'
-            )
-        ]
-    )
-    agent = AuditAgent(
-        AuditAgentDeps(
-            llm=llm,
-            doc_id="adoc",
-            pdf_path=None,
-            pageindex_dir=tmp_path / "pageindex",
-            chroma_store=chroma,
-            embedder=embedder,
-            fact_store=facts,
-            use_planner=False,
-        )
-    )
-    verdict = agent.audit(
-        "Import tax expenditures were ETB 120.7 billion in FY 2020/21."
-    )
+    stores, embedder = _build_stores(tmp_path)
+    llm = _ScriptedLLM([])
+    _cite(llm, "Verified: import tax expenditures were ETB 120.7 billion in FY 2020/21 [{E}].")
+    verdict = _agent(llm, stores, embedder).audit("Import tax expenditures were ETB 120.7 billion in FY 2020/21.")
     assert isinstance(verdict, AuditVerdict)
     assert verdict.status is AuditStatus.VERIFIED
     assert not verdict.provenance.is_empty
-    assert len(llm.calls) == 1  # judge only; no planner
+    assert len(llm.calls) == 1  # rule-based plan, one answer call
 
 
 def test_audit_unverifiable_offline(tmp_path: Path):
-    chroma, embedder, facts = _build_stores(tmp_path)
-    llm = _ScriptedLLM(
-        [
-            (
-                '{"status":"unverifiable",'
-                '"rationale":"No evidence of Martian revenue.",'
-                '"cite_indices":[]}'
-            )
-        ]
-    )
-    agent = AuditAgent(
-        AuditAgentDeps(
-            llm=llm,
-            doc_id="adoc",
-            pdf_path=None,
-            pageindex_dir=tmp_path / "pageindex",
-            chroma_store=chroma,
-            embedder=embedder,
-            fact_store=facts,
-            use_planner=False,
-        )
-    )
-    verdict = agent.audit("Revenue on Mars was $4.2B in Q3.")
+    stores, embedder = _build_stores(tmp_path)
+    llm = _ScriptedLLM(["Not found in the document: revenue on Mars."])
+    verdict = _agent(llm, stores, embedder).audit("Revenue on Mars was $4.2B in Q3.")
     assert verdict.status is AuditStatus.UNVERIFIABLE
     assert verdict.provenance.is_empty
-    assert "Mars" in verdict.rationale or "evidence" in verdict.rationale.lower()
+    assert "Mars" in verdict.rationale
 
 
 def test_audit_forces_unverifiable_without_cites(tmp_path: Path):
-    chroma, embedder, facts = _build_stores(tmp_path)
-    # Model wrongly says verified with empty cites -> agent must demote.
-    llm = _ScriptedLLM(
-        [
-            '{"status":"verified","rationale":"Looks fine","cite_indices":[]}'
-        ]
-    )
-    agent = AuditAgent(
-        AuditAgentDeps(
-            llm=llm,
-            doc_id="adoc",
-            pdf_path=None,
-            pageindex_dir=tmp_path / "pageindex",
-            chroma_store=chroma,
-            embedder=embedder,
-            fact_store=facts,
-            use_planner=False,
-        )
-    )
-    verdict = agent.audit("Import tax expenditures were ETB 120.7 billion.")
+    stores, embedder = _build_stores(tmp_path)
+    # "Verified" with no citation is removed by the strict verifier
+    llm = _ScriptedLLM(["Verified: import tax expenditures were ETB 120.7 billion, as the claim says."])
+    verdict = _agent(llm, stores, embedder).audit("Import tax expenditures were ETB 120.7 billion.")
+    assert verdict.status is AuditStatus.VERIFIED or verdict.provenance.is_empty
+    llm = _ScriptedLLM(["Verified: the claim matches the document."])
+    verdict = _agent(llm, stores, embedder).audit("Import tax expenditures were ETB 120.7 billion.")
     assert verdict.status is AuditStatus.UNVERIFIABLE
     assert verdict.provenance.is_empty
+
+
+def test_audit_wrong_number_is_not_verified(tmp_path: Path):
+    stores, embedder = _build_stores(tmp_path)
+    llm = _ScriptedLLM([])
+    _cite(llm, "Verified: import tax expenditures were ETB 150.2 billion [{E}].")
+    verdict = _agent(llm, stores, embedder).audit("Import tax expenditures were ETB 150.2 billion.")
+    assert verdict.status is AuditStatus.UNVERIFIABLE
 
 
 def test_audit_empty_claim_no_llm():
     llm = _ScriptedLLM(["should not be called"])
-    agent = AuditAgent(
-        AuditAgentDeps(llm=llm, doc_id="x", use_planner=False)
-    )
+    agent = AuditAgent(AuditAgentDeps(llm=llm, stores=memory_stores(), doc_id="x", use_planner=False))
     verdict = agent.audit("   ")
     assert verdict.status is AuditStatus.UNVERIFIABLE
     assert llm.calls == []

@@ -13,6 +13,7 @@ from evaluation.numbers import (
     close_enough,
     match_number_in_text,
     normalise_number_text,
+    number_tokens,
     parse_number,
     presence_on_page,
 )
@@ -34,6 +35,8 @@ class FigureResult:
     row_intact: bool  # label and value on the same extracted line or table row
     fact_correct: bool  # the system's fact table holds the right value on that page
     fact_present: bool  # a fact with these digits exists on that page (any value)
+    fact_scaled: bool = False  # ...with the right sign, scale and percent unit (M5)
+    fact_typed: bool = False  # ...and labels and period that identify it (M5)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -77,6 +80,8 @@ def score_figure(
     target_digits = normalise_number_text(fig.value_text).lstrip("-")
     fact_present = False
     fact_correct = False
+    fact_scaled = False
+    fact_typed = False
     for f in facts:
         if int(f.get("page_number") or 0) != fig.page:
             continue
@@ -85,8 +90,16 @@ def score_figure(
             continue
         fact_present = True
         value = f.get("value")
-        if value is not None and close_enough(float(value), fig.value, 1e-6, 1e-9):
-            fact_correct = True
+        if value is None or not close_enough(float(value), fig.value, 1e-6, 1e-9):
+            continue
+        fact_correct = True
+        if "scale" not in f:  # systems before M5 had no typed facts
+            break
+        if abs(float(f.get("scale") or 1.0) - fig.scale) > 1e-9 or (fig.unit == "%") != (f.get("unit") == "%"):
+            continue
+        fact_scaled = True
+        if _labels_match(fig, f):
+            fact_typed = True
             break
     return FigureResult(
         figure_id=fig.figure_id,
@@ -98,12 +111,40 @@ def score_figure(
         row_intact=_row_intact(fig, page_text),
         fact_correct=fact_correct,
         fact_present=fact_present,
+        fact_scaled=fact_scaled,
+        fact_typed=fact_typed,
     )
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-zሀ-፿]{3,}|\d+", (text or "").lower()))
+
+
+def _labels_match(fig: GoldFigure, fact: dict) -> bool:
+    """Do the fact's labels say what the gold figure is? (half the row label's words, and the period)"""
+    from src.facts.typed import normalize_period
+
+    want = _words(fig.row_label)
+    have = _words(" ".join(str(fact.get(k) or "") for k in ("row_label", "row_group", "metric", "table_title")))
+    if want and len(want & have) / len(want) < 0.5:
+        return False
+    if fig.period or fig.column_label:
+        key = normalize_period(fig.period or fig.column_label)
+        keys = {fact.get("period_key") or "", normalize_period(str(fact.get("column_label") or "")),
+                normalize_period(str(fact.get("period") or ""))}
+        if key and key in keys:
+            return True
+        col = _words(fig.column_label)
+        return bool(col) and col <= _words(f"{fact.get('column_label') or ''} {fact.get('period') or ''}")
+    return True
 
 
 def page_coverage(pages: dict[int, str], n_pages: int, failed_pages: set[int] | None = None) -> dict:
     """Pages with real content, and pages explicitly flagged as failed."""
-    with_content = {p for p, t in pages.items() if len(re.sub(r"\s+", "", t)) >= MIN_PAGE_CHARS}
+    # Markers such as "<!-- page 3 failed: ... -->" are not content.
+    with_content = {
+        p for p, t in pages.items() if len(re.sub(r"\s+", "", re.sub(r"<!--.*?-->", "", t, flags=re.S))) >= MIN_PAGE_CHARS
+    }
     flagged = set(failed_pages or set()) - with_content
     silent = n_pages - len(with_content) - len(flagged)
     return {
@@ -257,3 +298,23 @@ def score_answer(
 def parse_value(value_text: str) -> float | None:
     """Re-export for drafting tools."""
     return parse_number(value_text)
+
+
+def answer_in_evidence(question: GoldQuestion, texts: list[str], figures: list[GoldFigure]) -> bool:
+    """Do the retrieved chunks hold the answer, on whatever page it is printed?
+
+    The page-based hit@5 only knows the one page a question was drafted from,
+    while a figure is often printed twice (highlights and statements). Here:
+    a lookup needs the printed number, a change needs both of its figures,
+    and a list needs half of its items.
+    """
+    joined = "\n".join(texts)
+    if question.qtype.value == "list":
+        items = [i.lower() for i in question.gold_items if i]
+        return bool(items) and sum(i in joined.lower() for i in items) >= max(1, len(items) // 2)
+    tokens = number_tokens(joined)
+    wanted = [normalise_number_text(f.value_text).lstrip("-") for f in figures]
+    if not wanted and question.gold_value_raw is not None:
+        raw = question.gold_value_raw
+        wanted = [str(int(raw)) if float(raw).is_integer() else str(raw)]
+    return bool(wanted) and all(w in tokens or w.rstrip("0").rstrip(".") in tokens for w in wanted)

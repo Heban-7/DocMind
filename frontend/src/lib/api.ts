@@ -6,9 +6,21 @@ import type {
   UploadResponse,
   HistoryResponse,
   ThreadListResponse,
+  DocumentInfo,
   DocumentListResponse,
   TokenResponse,
   UserProfile,
+  AnswerUsage,
+  ModelCatalog,
+  SchemaInfo,
+  FieldExtraction,
+  ExtractedField,
+  ReviewItem,
+  UsageReport,
+  DocumentLedger,
+  ProvenanceCitation,
+  ContactMessage,
+  ContactMessageIn,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -32,13 +44,10 @@ export function clearStoredToken(): void {
 
 /* ─── Auth-aware fetch wrapper ─── */
 
-async function authFetch(
-  url: string,
-  options: RequestInit = {}
-): Promise<Response> {
+async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> || {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
@@ -55,12 +64,14 @@ async function authFetch(
   return res;
 }
 
-function parseApiError(data: any, status: number, defaultMsg: string): string {
+type ApiErrorBody = { detail?: unknown } | null;
+
+function parseApiError(data: ApiErrorBody, status: number, defaultMsg: string): string {
   if (!data) return `${defaultMsg}: ${status}`;
   if (typeof data.detail === "string") return data.detail;
   if (Array.isArray(data.detail)) {
     return data.detail
-      .map((e: any) => e.msg || e.message || (typeof e === "string" ? e : JSON.stringify(e)))
+      .map((e: { msg?: string; message?: string } | string) => (typeof e === "string" ? e : e.msg || e.message || JSON.stringify(e)))
       .join("; ");
   }
   if (data.detail && typeof data.detail === "object") {
@@ -109,6 +120,35 @@ export async function fetchMe(): Promise<UserProfile> {
   return res.json();
 }
 
+/* ─── Contact ─── */
+
+/** Send a message from the contact page; anyone may, no account needed. */
+export async function sendContactMessage(message: ContactMessageIn): Promise<void> {
+  const res = await fetch(`${API_BASE}/contact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(message),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "The message was not sent"));
+  }
+}
+
+/** The contact page's messages, for the site's owner. */
+export async function fetchContactMessages(): Promise<ContactMessage[]> {
+  const res = await authFetch(`${API_BASE}/contact/messages`, { method: "GET", cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "Messages could not be loaded"));
+  }
+  return (await res.json()).messages;
+}
+
+export async function markContactMessageRead(id: string): Promise<void> {
+  await authFetch(`${API_BASE}/contact/messages/${encodeURIComponent(id)}/read`, { method: "POST" });
+}
+
 /* ─── Health ─── */
 export async function checkHealth(): Promise<HealthResponse> {
   const res = await fetch(`${API_BASE}/health`, {
@@ -150,10 +190,21 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
   return res.json();
 }
 
+/** Current status and progress of one document. */
+export async function fetchDocumentStatus(docId: string): Promise<DocumentInfo> {
+  const token = getStoredToken();
+  const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(docId)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "Status check failed"));
+  }
+  return res.json();
+}
+
 /* ─── Chat ─── */
-export async function sendChatMessage(
-  payload: ChatRequest
-): Promise<ChatResponse> {
+export async function sendChatMessage(payload: ChatRequest): Promise<ChatResponse> {
   const res = await authFetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -167,11 +218,28 @@ export async function sendChatMessage(
   return res.json();
 }
 
+export interface StreamDone {
+  answer: string;
+  /** the answer with [[n]] where it cites provenance[n-1] */
+  answerMarked?: string;
+  provenance: ProvenanceCitation[];
+  followUps: string[];
+  status: string;
+  usage?: AnswerUsage;
+}
+
+/**
+ * POST /chat/stream. `onToken` gets the answer as the model writes it; `onDone`
+ * gets the checked answer, which replaces the streamed text (the verifier may
+ * have removed a sentence it could not match to the evidence).
+ */
 export async function sendChatMessageStream(
   payload: ChatRequest,
   onToken: (token: string) => void,
-  onDone: (provenance: any[], followUps: string[]) => void,
-  onError: (err: Error) => void
+  onDone: (done: StreamDone) => void,
+  onError: (err: Error) => void,
+  /** the step the answer is on: understand, retrieve, answer, check */
+  onStage?: (stage: string) => void,
 ): Promise<void> {
   try {
     const res = await authFetch(`${API_BASE}/chat/stream`, {
@@ -192,6 +260,7 @@ export async function sendChatMessageStream(
 
     const decoder = new TextDecoder();
     let buffer = "";
+    let finished = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -202,26 +271,67 @@ export async function sendChatMessageStream(
 
       for (const line of lines) {
         const trimmed = line.trim();
-        if (trimmed.startsWith("data: ")) {
-          const jsonStr = trimmed.slice(6);
-          try {
-            const data = JSON.parse(jsonStr);
-            if (data.type === "token" && typeof data.token === "string") {
-              onToken(data.token);
-            } else if (data.type === "done") {
-              onDone(data.provenance || [], data.follow_ups || []);
-            }
-          } catch {
-            // Ignore JSON parse error
-          }
+        if (!trimmed.startsWith("data: ")) continue;
+        let data: {
+          type?: string;
+          token?: string;
+          stage?: string;
+          answer?: string;
+          answer_marked?: string;
+          provenance?: ProvenanceCitation[];
+          follow_ups?: string[];
+          status?: string;
+          usage?: AnswerUsage;
+          message?: string;
+        };
+        try {
+          data = JSON.parse(trimmed.slice(6));
+        } catch {
+          continue;
+        }
+        if (data.type === "token" && typeof data.token === "string") {
+          onToken(data.token);
+        } else if (data.type === "stage" && typeof data.stage === "string") {
+          onStage?.(data.stage);
+        } else if (data.type === "done") {
+          finished = true;
+          onDone({
+            answer: data.answer ?? "",
+            answerMarked: data.answer_marked || undefined,
+            provenance: data.provenance || [],
+            followUps: data.follow_ups || [],
+            status: data.status || "answered",
+            usage: data.usage,
+          });
+        } else if (data.type === "error") {
+          // a provider failure is an error, not "not found in the document"
+          throw new Error(data.message || "The answer failed");
         }
       }
     }
+    if (!finished) {
+      // the connection closed before the server sent the checked answer
+      throw new Error("The connection closed before the answer finished. Please ask again.");
+    }
   } catch (err) {
-    onError(err instanceof Error ? err : new Error("Chat stream error"));
+    const e = err instanceof Error ? err : new Error("Chat stream error");
+    if (e.name === "TypeError" && /fetch|network/i.test(e.message)) {
+      onError(new Error("The server could not be reached. Check that the API is running, then ask again."));
+    } else {
+      onError(e);
+    }
   }
 }
 
+/* ─── Models ─── */
+export async function fetchModels(): Promise<ModelCatalog> {
+  const res = await authFetch(`${API_BASE}/models`, { method: "GET", cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "Failed to load models"));
+  }
+  return res.json();
+}
 
 /* ─── History ─── */
 export async function fetchHistory(threadId: string): Promise<HistoryResponse> {
@@ -262,8 +372,118 @@ export async function fetchDocuments(): Promise<DocumentListResponse> {
   return res.json();
 }
 
-export function getDocumentPdfUrl(docId: string): string {
+/** The PDF's URL and the header that opens it (the viewer fetches with it; no token in the URL). */
+export function documentPdfSource(docId: string): { url: string; httpHeaders: Record<string, string> } {
   const token = getStoredToken();
-  const baseUrl = `${API_BASE}/documents/${encodeURIComponent(docId)}/pdf`;
-  return token ? `${baseUrl}?token=${encodeURIComponent(token)}` : baseUrl;
+  return {
+    url: `${API_BASE}/documents/${encodeURIComponent(docId)}/pdf`,
+    httpHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+  };
+}
+
+/** A ten-minute link to the PDF, for opening it in a new tab. */
+export async function fetchPdfLink(docId: string): Promise<string> {
+  const res = await authFetch(`${API_BASE}/documents/${encodeURIComponent(docId)}/link`, { method: "POST" });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(parseApiError(data, res.status, "Could not open the PDF"));
+  return `${API_BASE}${data.url}`;
+}
+
+async function getJson<T>(path: string, what: string, init: RequestInit = {}): Promise<T> {
+  const res = await authFetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error(parseApiError(data, res.status, what)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+/* ─── Schema fields ─── */
+
+export async function fetchSchemas(): Promise<SchemaInfo[]> {
+  const data = await getJson<{ schemas: SchemaInfo[] }>("/schemas", "Could not load the schemas");
+  return data.schemas;
+}
+
+export async function requestFields(docId: string, schema: string): Promise<{ extraction_id: string; status: string }> {
+  return getJson(`/documents/${encodeURIComponent(docId)}/fields`, "Could not start reading the fields", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ schema }),
+  });
+}
+
+/** The latest extraction, or null when the document has none for this schema. */
+export async function fetchFields(docId: string, schema?: string): Promise<FieldExtraction | null> {
+  const q = schema ? `?schema=${encodeURIComponent(schema)}` : "";
+  try {
+    return await getJson<FieldExtraction>(`/documents/${encodeURIComponent(docId)}/fields${q}`, "Could not load the fields");
+  } catch (e) {
+    if ((e as { status?: number }).status === 404 && !/document not found/i.test((e as Error).message)) return null;
+    throw e;
+  }
+}
+
+export async function reviewField(
+  docId: string,
+  field: string,
+  action: "confirm" | "correct" | "reject",
+  opts: { value?: unknown; schema?: string } = {},
+): Promise<ExtractedField> {
+  return getJson(`/documents/${encodeURIComponent(docId)}/fields/${encodeURIComponent(field)}`, "Could not save the review", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, value: opts.value, schema: opts.schema }),
+  });
+}
+
+export async function fetchReviewQueue(): Promise<ReviewItem[]> {
+  const data = await getJson<{ fields: ReviewItem[] }>("/review", "Could not load the review queue");
+  return data.fields;
+}
+
+/** Download a schema's table (one row per document) as CSV or Excel. */
+export async function downloadExport(schema: string, fmt: "csv" | "xlsx", documentIds?: string[]): Promise<void> {
+  const q = (documentIds || []).map((d) => `document_id=${encodeURIComponent(d)}`).join("&");
+  const res = await authFetch(`${API_BASE}/exports/${encodeURIComponent(schema)}.${fmt}${q ? `?${q}` : ""}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(parseApiError(data, res.status, "Export failed"));
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `docmind-${schema}.${fmt}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ─── Usage and the page ledger ─── */
+
+export async function fetchUsage(): Promise<UsageReport> {
+  return getJson<UsageReport>("/usage", "Could not load usage");
+}
+
+export async function fetchLedger(docId: string): Promise<DocumentLedger> {
+  return getJson<DocumentLedger>(`/documents/${encodeURIComponent(docId)}/ledger`, "Could not load the page ledger");
+}
+
+/** Three questions to start with, built from the document's tables and headings (no model call). */
+export async function fetchSuggestedQuestions(docId: string): Promise<string[]> {
+  const res = await getJson<{ questions: string[] }>(`/documents/${encodeURIComponent(docId)}/questions`, "Could not load suggested questions");
+  return res.questions || [];
+}
+
+/** The sample report the first-run screen offers: a public file of this site. */
+export const SAMPLE_REPORT_URL = "/demo/sample-annual-report.pdf";
+
+export async function sampleReportFile(): Promise<File> {
+  const res = await fetch(SAMPLE_REPORT_URL);
+  if (!res.ok) throw new Error("The sample report could not be loaded.");
+  return new File([await res.blob()], "sample-annual-report.pdf", { type: "application/pdf" });
 }

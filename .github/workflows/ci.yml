@@ -13,6 +13,24 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: docmind
+          POSTGRES_PASSWORD: docmind-ci-only
+          POSTGRES_DB: docmind_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docmind -d docmind_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DOCMIND_TEST_DATABASE_URL: postgresql://docmind:docmind-ci-only@localhost:5432/docmind_test
+      # Database tests fail (instead of skipping) when Postgres is missing.
+      DOCMIND_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -22,12 +40,18 @@ jobs:
           enable-cache: true
 
       # Tests run offline: tests/conftest.py ignores .env, removes provider
-      # keys, and points every store at a temporary folder.
+      # keys, points stored files at a temporary folder and uses the
+      # docmind_test database of the service above.
       - name: Install dependencies
         run: uv sync --frozen
 
       - name: Run tests
         run: uv run pytest -q
+
+      # Prices are copied by hand from the providers' pages: warn (never fail)
+      # once they are more than 90 days old.
+      - name: Model prices are recent
+        run: uv run python -m src.llm.price_age --max-days 90
 
   frontend:
     name: Frontend build
@@ -52,8 +76,53 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 
-      # V1 has 23 known lint errors; the frontend is rebuilt in milestone M9,
-      # after which this step becomes blocking.
-      - name: Lint (report only until M9)
+      - name: Lint
         run: npm run lint
-        continue-on-error: true
+
+      # Every class name must use the design tokens in src/app/globals.css.
+      - name: Design tokens only
+        run: npm run lint:tokens
+
+  public-pages:
+    name: Public pages (accessibility, screenshots, weight)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      # Landing, sign-in, about, contact, benchmarks and the demo at 390, 768
+      # and 1440 px in both themes: axe (WCAG 2.2 A and AA), no sideways
+      # scroll, and at most 1 MB per page with no image over 300 KB. The
+      # screenshots are for a person to look at; nothing compares pixels.
+      - name: Check the public pages
+        run: npm run test:e2e
+
+      - name: Upload the screenshots and the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-pages
+          path: |
+            frontend/e2e-screenshots/
+            frontend/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore

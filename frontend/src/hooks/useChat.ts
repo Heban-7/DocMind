@@ -8,11 +8,16 @@ export function useChat() {
   const [messages, setMessages] = useState<ChatMessageUI[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const threadIdRef = useRef<string>(crypto.randomUUID());
+  const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
+  const [threadDocs, setThreadDocs] = useState<Record<string, string>>({});
+  const threadIdRef = useRef<string>(threadId);
   const threadDocMapRef = useRef<Record<string, string>>({});
+  const activeDocId = threadDocs[threadId];
 
-  const threadId = threadIdRef.current;
-  const activeDocId = threadDocMapRef.current[threadId];
+  const bindDocument = useCallback((tid: string, docId: string) => {
+    threadDocMapRef.current[tid] = docId;
+    setThreadDocs((m) => ({ ...m, [tid]: docId }));
+  }, []);
 
   const send = useCallback(
     async (
@@ -23,7 +28,7 @@ export function useChat() {
       const currentThreadId = threadIdRef.current;
 
       if (documentId) {
-        threadDocMapRef.current[currentThreadId] = documentId;
+        bindDocument(currentThreadId, documentId);
       }
 
       const effectiveDocId = options?.federatedSearch
@@ -66,21 +71,39 @@ export function useChat() {
             )
           );
         },
-        (provenance) => {
+        (done) => {
+          // the checked answer replaces the streamed text: the verifier may have
+          // removed a sentence the evidence does not support
           setMessages((prev) =>
             prev.map((msg) =>
-              msg.id === aiMsgId ? { ...msg, provenance } : msg
+              msg.id === aiMsgId
+                ? {
+                    ...msg,
+                    content: done.answer || msg.content,
+                    marked: done.answerMarked,
+                    provenance: done.provenance,
+                    status: done.status,
+                    usage: done.usage,
+                    followUps: done.followUps,
+                    stage: undefined,
+                  }
+                : msg
             )
           );
           setIsLoading(false);
         },
         (err) => {
+          // drop the half-written answer: an error is not an answer
+          setMessages((prev) => prev.filter((msg) => msg.id !== aiMsgId));
           setError(err.message || "Streaming response failed");
           setIsLoading(false);
+        },
+        (stage) => {
+          setMessages((prev) => prev.map((msg) => (msg.id === aiMsgId ? { ...msg, stage } : msg)));
         }
       );
     },
-    []
+    [bindDocument]
   );
 
   const loadThread = useCallback(async (targetThreadId: string) => {
@@ -88,15 +111,21 @@ export function useChat() {
     setError(null);
     try {
       threadIdRef.current = targetThreadId;
+      setThreadId(targetThreadId);
       const res = await fetchHistory(targetThreadId);
       if (res.document_id) {
-        threadDocMapRef.current[targetThreadId] = res.document_id;
+        bindDocument(targetThreadId, res.document_id);
       }
+      // answers keep their citations, status and cost (stored with the thread since UI Phase 0)
       const uiMsgs: ChatMessageUI[] = res.messages.map((m) => ({
         id: crypto.randomUUID(),
         role: m.role === "human" || m.role === "user" ? "user" : "ai",
         content: m.content,
         timestamp: Date.now(),
+        provenance: m.provenance ?? undefined,
+        status: m.status ?? undefined,
+        usage: m.usage ?? undefined,
+        marked: m.marked ?? undefined,
       }));
       setMessages(uiMsgs);
       return res;
@@ -106,13 +135,25 @@ export function useChat() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [bindDocument]);
 
   const newChat = useCallback(() => {
-    threadIdRef.current = crypto.randomUUID();
+    const fresh = crypto.randomUUID();
+    threadIdRef.current = fresh;
+    setThreadId(fresh);
     setMessages([]);
     setError(null);
   }, []);
 
-  return { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat };
+  /** A question answered here, without the server (for example: no document uploaded yet). */
+  const answerLocally = useCallback((question: string, answer: string, status = "no_document") => {
+    const now = Date.now();
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: "user", content: question, timestamp: now },
+      { id: crypto.randomUUID(), role: "ai", content: answer, status, timestamp: now },
+    ]);
+  }, []);
+
+  return { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat, answerLocally };
 }

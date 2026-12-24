@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from evaluation.schema import GoldenSet, ReviewStatus, load_golden
-from evaluation.scoring import page_coverage, score_answer, score_figure
+from evaluation.scoring import answer_in_evidence, page_coverage, score_answer, score_figure
 
 
 def _pct(n: float, d: float) -> float | None:
@@ -75,6 +75,12 @@ def _extraction(golden: GoldenSet, run_dir: Path) -> dict:
             "row_intact_pct": _pct(sum(r["row_intact"] for r in rows), n),
             "fact_correct_pct": _pct(sum(r["fact_correct"] for r in rows), n),
             "fact_present_but_wrong_pct": _pct(sum(r["fact_present"] and not r["fact_correct"] for r in rows), n),
+            "fact_scaled_pct": _pct(sum(r.get("fact_scaled", False) for r in rows), n),
+            "fact_typed_pct": _pct(sum(r.get("fact_typed", False) for r in rows), n),
+            "fact_scaled_of_intact_pct": _pct(
+                sum(r.get("fact_scaled", False) for r in rows if r["on_gold_page"] == "intact"),
+                sum(1 for r in rows if r["on_gold_page"] == "intact"),
+            ),
         }
 
     by_class: dict[str, list[dict]] = defaultdict(list)
@@ -143,6 +149,13 @@ def _qa(golden: GoldenSet, run_dir: Path) -> dict | None:
             row = json.loads(line)
             raw[row["question_id"]] = row
     doc_class = {d.doc_key: d.doc_class.value for d in golden.documents}
+    figures = {f.figure_id: f for f in golden.figures}
+    page_texts: dict[str, dict[int, str]] = {}
+    for doc in golden.documents:
+        ext = run_dir / "extraction" / f"{doc.doc_key}.json"
+        if ext.exists():
+            data = json.loads(ext.read_text(encoding="utf-8"))
+            page_texts[doc.doc_key] = {int(k): v for k, v in (data.get("pages_text") or {}).items()}
     results = []
     for q in golden.scored_questions():
         row = raw.get(q.question_id)
@@ -168,6 +181,21 @@ def _qa(golden: GoldenSet, run_dir: Path) -> dict | None:
             r.output_tokens = usage.get("output_tokens")
             r.cost_usd = usage.get("total_cost_usd")
         d = r.to_dict()
+        # A figure is often printed on two pages (highlights and statements) while a
+        # question names one: a citation also counts when its page prints the answer.
+        cited = [p for p in d.get("cited_pages") or [] if p]
+        if cited and q.qtype.value != "unanswerable" and not row.get("error"):
+            texts = page_texts.get(q.doc_key, {})
+            figs = [figures[i] for i in q.figure_ids if i in figures]
+            ok = [p in set(q.gold_pages) or answer_in_evidence(q, [texts.get(p, "")], figs) for p in cited]
+            d["citation_support"] = sum(ok) / len(ok)
+        else:
+            d["citation_support"] = None
+        d["box_on_figure"], d["box_on_figure_facts_only"], d["box_page_share"] = _box_scores(
+            q, row, figures, d["correct"]
+        )
+        answer_text = (row.get("answer") or "").strip().lower()
+        d["not_found_but_correct"] = bool(d["correct"] and q.qtype.value != "unanswerable" and answer_text.startswith("not found"))
         d["doc_class"] = doc_class.get(q.doc_key)
         d["question"] = q.question
         d["answer"] = (row.get("answer") or "")[:600]
@@ -179,6 +207,8 @@ def _qa(golden: GoldenSet, run_dir: Path) -> dict | None:
         answerable = [r for r in rows if r["qtype"] != "unanswerable"]
         unans = [r for r in rows if r["qtype"] == "unanswerable"]
         prec = [r["citation_precision"] for r in answerable if r["citation_precision"] is not None]
+        support = [r["citation_support"] for r in answerable if r.get("citation_support") is not None]
+        boxed = [r for r in answerable if r.get("box_on_figure") is not None]
         ret = [r["retrieval_hit_at_5"] for r in answerable if r["retrieval_hit_at_5"] is not None]
         lat = [r["latency_s"] for r in rows if r.get("latency_s")]
         ftt = [r["first_token_s"] for r in rows if r.get("first_token_s")]
@@ -191,6 +221,14 @@ def _qa(golden: GoldenSet, run_dir: Path) -> dict | None:
             "false_refusal_pct": _pct(sum(r["refused"] and not r["correct"] for r in answerable), len(answerable)),
             "unanswerable_refused_pct": _pct(sum(r["correct"] for r in unans), len(unans)),
             "citation_precision_mean": round(statistics.mean(prec), 3) if prec else None,
+            "citation_support_mean": round(statistics.mean(support), 3) if support else None,
+            "box_on_figure_pct": _pct(sum(bool(r["box_on_figure"]) for r in boxed), len(boxed)) if boxed else None,
+            "box_on_figure_facts_only_pct": _pct(sum(bool(r["box_on_figure_facts_only"]) for r in boxed), len(boxed))
+            if boxed
+            else None,
+            "box_page_share_p50": round(statistics.median(shares), 4) if (shares := [r["box_page_share"] for r in boxed if r.get("box_page_share")]) else None,
+            "boxed_questions": len(boxed),
+            "not_found_but_correct": sum(bool(r.get("not_found_but_correct")) for r in answerable),
             "citation_hit_pct": _pct(sum(bool(r["citation_hit"]) for r in answerable), len(answerable)),
             "retrieval_hit_at_5_pct": _pct(sum(ret), len(ret)),
             "latency_p50_s": _quantile(lat, 0.5),
@@ -214,12 +252,47 @@ def _qa(golden: GoldenSet, run_dir: Path) -> dict | None:
     }
 
 
+def _overlaps(a: list[float], b: list[float], slack: float = 2.0) -> bool:
+    return a[0] - slack <= b[2] and b[0] - slack <= a[2] and a[1] - slack <= b[3] and b[1] - slack <= a[3]
+
+
+def _box_scores(q, row: dict, figures: dict, correct: bool) -> tuple[bool | None, bool | None, float | None]:
+    """Does a citation box on the figure's page cover the gold figure's own box?
+
+    Scored for right answers whose gold figure has a box (digital pages). The
+    second value counts only boxes that came with a fact (all an answer had
+    before M9); the third is the covering box's share of the page area.
+    """
+    cites = row.get("citations")
+    if cites is None or not correct:
+        return None, None, None
+    golds = [figures[i] for i in q.figure_ids if i in figures and getattr(figures[i], "bbox", None)]
+    if not golds:
+        return None, None, None
+    hit = fact_hit = False
+    share: float | None = None
+    for c in cites:
+        for g in golds:
+            if c.get("page") != g.page:
+                continue
+            for b in c.get("boxes") or []:
+                if _overlaps(b, list(g.bbox)):
+                    hit = True
+                    fact_hit = fact_hit or c.get("kind") == "fact"
+                    w, h = (c.get("page_size") or [None, None])[:2]
+                    if w and h:
+                        s = (b[2] - b[0]) * (b[3] - b[1]) / (w * h)
+                        share = s if share is None else min(share, s)
+    return hit, fact_hit, (round(share, 4) if share is not None else None)
+
+
 def build_report(run_dir: Path, *, golden_version: str = "v1", name: str = "") -> dict:
     from evaluation.run import run_metadata
 
     golden = load_golden(golden_version)
     meta_path = run_dir / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    # utf-8-sig: PowerShell 5 writes a byte-order mark into files it creates.
+    meta = json.loads(meta_path.read_text(encoding="utf-8-sig")) if meta_path.exists() else {}
     review = defaultdict(int)
     for f in golden.figures:
         review[f.review.value] += 1
@@ -269,6 +342,9 @@ def render_markdown(r: dict) -> str:
         f"| Label and value on the same row (table row integrity) | {_fmt(f['row_intact_pct'], '%')} |",
         f"| FactTable holds the right value | {_fmt(f['fact_correct_pct'], '%')} |",
         f"| FactTable holds the figure with a wrong value | {_fmt(f['fact_present_but_wrong_pct'], '%')} |",
+        f"| ...with the right sign, scale and unit (typed facts, M5) | {_fmt(f.get('fact_scaled_pct'), '%')} |",
+        f"| ...of the figures intact on their page | {_fmt(f.get('fact_scaled_of_intact_pct'), '%')} |",
+        f"| ...and labels and period that identify it | {_fmt(f.get('fact_typed_pct'), '%')} |",
         f"| Ingest time, all documents | {ex['ingest_seconds']} s |",
         f"| Ingest API cost, all documents | ${ex['ingest_cost_usd']} |",
         "",
@@ -325,7 +401,12 @@ def render_markdown(r: dict) -> str:
             f"| Unanswerable questions correctly refused | {_fmt(o['unanswerable_refused_pct'], '%')} |",
             f"| Retrieval: a gold page in the top 5 | {_fmt(o['retrieval_hit_at_5_pct'], '%')} |",
             f"| Citation precision (share of citations on a gold page) | {_fmt(o['citation_precision_mean'])} |",
+            f"| Citation support (share of citations on a page that prints the answer) | {_fmt(o.get('citation_support_mean'))} |",
+            f"| Box on the printed figure (right answers whose figure has a box: {o.get('boxed_questions') or 0}) | {_fmt(o.get('box_on_figure_pct'))} |",
+            f"| ... with fact cells only, as before M9 | {_fmt(o.get('box_on_figure_facts_only_pct'))} |",
+            f"| Covering box, share of the page area (median) | {_fmt(o.get('box_page_share_p50'))} |",
             f"| Answers citing at least one gold page | {_fmt(o['citation_hit_pct'], '%')} |",
+            f"| \"Not found\" answers that still state the right figure | {o.get('not_found_but_correct', '-')} |",
             f"| Latency p50 / p95 | {_fmt(o['latency_p50_s'], ' s')} / {_fmt(o['latency_p95_s'], ' s')} |",
             f"| Time to first token, p50 | {_fmt(o['first_token_p50_s'], ' s')} |",
             f"| LLM calls per question | {_fmt(o['llm_calls_mean'])} |",
@@ -348,8 +429,8 @@ def render_markdown(r: dict) -> str:
         "## How to reproduce",
         "",
         "```",
-        "python -m evaluation.run extract --system v1 --run runs/<name>",
-        "python -m evaluation.run qa --system v1 --run runs/<name>",
+        "python -m evaluation.run extract --run runs/<name>",
+        "python -m evaluation.run qa --run runs/<name>",
         "python -m evaluation.run score --run runs/<name>",
         "```",
         "",

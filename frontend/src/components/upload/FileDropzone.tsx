@@ -1,102 +1,78 @@
 "use client";
 
 import { useCallback, useState, useRef } from "react";
+import Icon from "@/components/ui/Icon";
 
 interface FileDropzoneProps {
   onUpload: (file: File) => void;
   uploadState: string;
+  /** one line, for the rail: progress itself is shown once, in the chat */
+  compact?: boolean;
 }
 
-export default function FileDropzone({ onUpload, uploadState }: FileDropzoneProps) {
+/** Upload by drag and drop, click, or keyboard (it is a real button). */
+export default function FileDropzone({ onUpload, uploadState, compact = false }: FileDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const busy = uploadState === "uploading" || uploadState === "processing";
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragging(false);
-      const file = e.dataTransfer.files[0];
-      if (file && file.type === "application/pdf") {
-        onUpload(file);
+  const take = useCallback(
+    (file: File | undefined) => {
+      if (!file) return;
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      if (!isPdf) {
+        setRefused(`${file.name} is not a PDF. Only PDF files can be uploaded.`);
+        return;
       }
-    },
-    [onUpload]
-  );
-
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) onUpload(file);
+      setRefused(null);
+      onUpload(file);
     },
     [onUpload]
   );
 
   return (
-    <div
-      className={`border-2 border-dashed rounded-xl p-md text-center transition-all cursor-pointer ${
-        isDragging
-          ? "border-primary bg-primary/10 scale-[1.02]"
-          : "border-outline-variant/40 hover:border-primary/50 hover:bg-surface-container-high/50"
-      }`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDragging(true);
-      }}
-      onDragLeave={() => setIsDragging(false)}
-      onDrop={handleDrop}
-      onClick={() => inputRef.current?.click()}
-    >
+    <div>
       <input
         ref={inputRef}
         type="file"
-        accept=".pdf"
+        accept=".pdf,application/pdf"
         className="hidden"
-        onChange={handleChange}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          take(e.target.files?.[0]);
+          e.target.value = "";
+        }}
       />
-
-      {uploadState === "idle" && (
-        <>
-          <span className="material-symbols-outlined text-on-surface-variant/50 text-[26px] mb-xs block">
-            upload_file
-          </span>
-          <p className="font-body-sm text-xs font-bold text-on-surface-variant">
-            Upload PDF Document
-          </p>
-          <p className="font-body-sm text-[11px] text-on-surface-variant/60">
-            Drag &amp; drop or click to index
-          </p>
-        </>
-      )}
-
-      {(uploadState === "uploading" || uploadState === "processing") && (
-        <>
-          <span className="material-symbols-outlined text-primary text-[26px] mb-xs block animate-spin">
-            progress_activity
-          </span>
-          <p className="font-body-sm text-xs font-bold text-primary">
-            {uploadState === "uploading" ? "Uploading..." : "Indexing PDF..."}
-          </p>
-        </>
-      )}
-
-      {uploadState === "indexed" && (
-        <>
-          <span className="material-symbols-outlined text-emerald-600 text-[26px] mb-xs block">
-            add_circle
-          </span>
-          <p className="font-body-sm text-xs font-bold text-on-surface">
-            Index Another Document
-          </p>
-        </>
-      )}
-
-      {uploadState === "error" && (
-        <>
-          <span className="material-symbols-outlined text-red-500 text-[26px] mb-xs block">
-            error
-          </span>
-          <p className="font-body-sm text-xs font-bold text-red-500">Upload failed</p>
-        </>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          take(e.dataTransfer.files[0]);
+        }}
+        className={`w-full rounded-md border-2 border-dashed text-ink transition-colors disabled:cursor-progress disabled:opacity-60 ${
+          compact ? "flex items-center gap-2 px-3 py-2 text-left" : "p-4 text-center"
+        } ${isDragging ? "border-brand bg-brand-wash" : "border-line hover:border-brand hover:bg-well"}`}
+      >
+        <Icon name="upload_file" size={compact ? 18 : 24} className={`text-graphite ${compact ? "" : "mx-auto mb-1"}`} />
+        <span className={compact ? "min-w-0" : "block"}>
+          <span className="block text-small font-bold">{busy ? "Uploading…" : "Upload a PDF"}</span>
+          <span className="block text-caption text-graphite">{busy ? "Progress is shown in the chat" : "Drag and drop, or choose a file"}</span>
+        </span>
+      </button>
+      {refused && (
+        <p role="alert" className="mt-2 text-caption text-query">
+          {refused}
+        </p>
       )}
     </div>
   );

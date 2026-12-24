@@ -1,122 +1,159 @@
 "use client";
 
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { useTheme } from "@/components/ThemeProvider";
+import AccountMenu from "@/components/layout/AccountMenu";
+import Icon from "@/components/ui/Icon";
+import Modal from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 
+const LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/dashboard", label: "Chat", app: true },
+  { href: "/demo", label: "Demo" },
+  { href: "/benchmarks", label: "Benchmarks" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+];
+
+/**
+ * The header of the public pages. On the homepage it lies on the sky, scrolls
+ * away with the first screen and takes the page's own colours (`dawn`), which
+ * are the same in both themes, so the theme switch is not shown there;
+ * elsewhere it is a white bar that stays. "Chat" and "Open DocMind" go straight
+ * to the app (through sign-in when needed).
+ */
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggle } = useTheme();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const home = pathname === "/";
 
-  const handleDashboardClick = (e: React.MouseEvent) => {
+  const openApp = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (isAuthenticated) {
-      router.push("/dashboard");
-    } else {
-      router.push("/login?redirect=/dashboard");
-    }
+    setMenuOpen(false);
+    router.push(isAuthenticated ? "/dashboard" : "/login?redirect=/dashboard");
   };
 
-  const navLinks = [
-    { href: "/", label: "Home" },
-    { href: "/dashboard", label: "Dashboard", onClick: handleDashboardClick },
-    { href: "/about", label: "About" },
-    { href: "/contact", label: "Contact" },
-  ];
+  const themeLabel = theme === "light" ? "Switch to dark theme" : "Switch to light theme";
+  const hover = home ? "hover:bg-night-raised" : "hover:bg-well";
 
   return (
-    <header className="fixed top-0 w-full z-50 flex justify-between items-center px-lg h-16 bg-white/80 dark:bg-[#03050f]/60 backdrop-blur-xl border-b border-black/5 dark:border-white/10 transition-colors">
-      <div className="flex items-center gap-xl">
-        <Link href="/" className="flex items-center gap-sm">
-          <Image
-            alt="DocMind Logo"
-            className="w-8 h-8 rounded-lg object-cover"
-            src="/logo.jpg"
-            width={32}
-            height={32}
-          />
-          <span className="font-headline-lg text-lg font-bold text-primary dark:text-white tracking-tight">
-            DocMind
-          </span>
-        </Link>
+    <header className={`top-0 z-50 w-full ${home ? "absolute" : "fixed border-b border-rule bg-sheet/95 backdrop-blur"}`}>
+      <div
+        className={`mx-auto flex items-center justify-between gap-2 ${home ? "h-20 px-(--gutter)" : "h-16 max-w-page px-4 sm:px-6"}`}
+      >
+        <div className={`flex min-w-0 items-center gap-10 ${home ? "flex-1 justify-between" : ""}`}>
+          <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md">
+            <Image alt="" className="h-8 w-8 rounded-md object-cover" src="/logo.jpg" width={32} height={32} />
+            <span className="font-display text-title font-bold text-ink">DocMind</span>
+          </Link>
 
-        <nav className="hidden md:flex gap-lg">
-          {navLinks.map((link) => (
-            <a
+          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+            {LINKS.map((link) => {
+              const current = pathname === link.href;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={link.app ? openApp : undefined}
+                  aria-current={current ? "page" : undefined}
+                  className={`inline-flex h-9 items-center rounded-full px-3 text-small font-bold transition-colors ${
+                    current
+                      ? home
+                        ? "bg-night-raised text-ink"
+                        : "bg-brand-wash text-brand"
+                      : `${home ? "text-on-night-muted" : "text-graphite"} hover:text-ink ${hover}`
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {!home && pathname !== "/about" && pathname !== "/contact" && (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={themeLabel}
+              title={themeLabel}
+              className={`flex h-10 w-10 items-center justify-center rounded-full text-ink ${hover}`}
+            >
+              <Icon name={theme === "light" ? "dark_mode" : "light_mode"} />
+            </button>
+          )}
+
+          {isAuthenticated && user ? (
+            <AccountMenu />
+          ) : (
+            <Link href="/login" className={`hidden min-h-10 items-center rounded-full px-3 text-small font-bold sm:inline-flex text-ink ${hover}`}>
+              Sign in
+            </Link>
+          )}
+
+          <Link
+            href="/dashboard"
+            onClick={openApp}
+            className="hidden h-10 items-center rounded-full bg-brand px-5 text-small font-bold whitespace-nowrap text-on-brand hover:bg-brand-strong sm:inline-flex"
+          >
+            Open DocMind
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open the menu"
+            aria-expanded={menuOpen}
+            className={`flex h-10 w-10 items-center justify-center rounded-full lg:hidden text-ink ${hover}`}
+          >
+            <Icon name="menu" size={22} />
+          </button>
+        </div>
+      </div>
+
+      <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" hideTitle variant="drawer" className={`flex flex-col gap-1 p-4 ${home ? "dawn" : ""}`}>
+        <div className="mb-2 flex items-center justify-between">
+          <span className="font-display font-bold text-ink">DocMind</span>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(false)}
+            aria-label="Close the menu"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-well"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <nav aria-label="Main" className="flex flex-col gap-1">
+          {LINKS.map((link) => (
+            <Link
               key={link.href}
               href={link.href}
-              onClick={link.onClick || undefined}
-              className={`font-label-md text-label-md cursor-pointer transition-colors ${
-                pathname === link.href
-                  ? "text-slate-900 dark:text-white font-bold border-b-2 border-primary pb-1"
-                  : "text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white font-medium"
-              }`}
+              onClick={link.app ? openApp : () => setMenuOpen(false)}
+              aria-current={pathname === link.href ? "page" : undefined}
+              className={`rounded-md px-4 py-2 text-body ${pathname === link.href ? "bg-brand-wash font-bold text-brand" : "text-ink hover:bg-well"}`}
             >
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
-      </div>
-
-      <div className="flex items-center gap-md">
-        {pathname !== "/about" && pathname !== "/contact" && (
-          <button
-            onClick={toggle}
-            className="w-10 h-10 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition-all text-slate-800 dark:text-white"
-            title="Toggle theme"
-          >
-            <span className="material-symbols-outlined text-[20px] text-slate-800 dark:text-white">
-              {theme === "light" ? "dark_mode" : "light_mode"}
-            </span>
-          </button>
-        )}
-
-        {isAuthenticated && user ? (
-          /* User Profile Avatar Badge on Top Right */
-          <div className="relative group flex items-center">
-            <div
-              className="w-9 h-9 rounded-full bg-gradient-to-tr from-primary to-blue-500 text-white font-bold text-sm flex items-center justify-center shadow-md cursor-pointer border-2 border-white dark:border-slate-800 transition-transform group-hover:scale-105"
-              title={user.email}
-            >
-              {user.email.charAt(0).toUpperCase()}
-            </div>
-
-            {/* Hover Tooltip displaying email & Sign Out */}
-            <div className="absolute right-0 top-11 hidden group-hover:flex flex-col items-end min-w-[200px] bg-white dark:bg-[#0c1021] border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-xl z-50 fade-in">
-              <span className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[180px]">
-                {user.email}
-              </span>
-              <span className="text-[10px] text-slate-400 dark:text-slate-500 mb-2">Authenticated User</span>
-              <button
-                onClick={logout}
-                className="w-full flex items-center justify-center gap-1.5 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/40 py-1.5 px-3 rounded-lg font-medium transition-colors"
-              >
-                <span className="material-symbols-outlined text-[16px]">logout</span>
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <Link
-            href="/login"
-            className="font-label-md text-label-md text-slate-700 dark:text-slate-300 hover:text-primary dark:hover:text-white font-medium transition-colors"
-          >
-            Sign In
+        {!isAuthenticated && (
+          <Link href="/login" onClick={() => setMenuOpen(false)} className="mt-4 rounded-md border border-line px-4 py-2 text-center text-ink">
+            Sign in
           </Link>
         )}
-
-        <a
-          href="/dashboard"
-          onClick={handleDashboardClick}
-          className="bg-primary text-white px-lg py-sm rounded-lg font-label-md text-label-md hover:scale-95 transition-all duration-150 ease-in-out cursor-pointer"
-        >
-          Launch Dashboard
-        </a>
-      </div>
+        <Link href="/dashboard" onClick={openApp} className="mt-2 rounded-md bg-brand px-4 py-2 text-center font-bold text-on-brand">
+          Open DocMind
+        </Link>
+      </Modal>
     </header>
   );
 }

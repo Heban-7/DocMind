@@ -15,7 +15,6 @@ from collections import defaultdict
 from pathlib import Path
 
 from src.chunking.models import DocumentChunk
-from src.config import CHUNKS_DIR, PAGEINDEX_DIR
 from src.models.page_index import PageIndex, SectionNode
 
 logger = logging.getLogger("docmind.pageindex")
@@ -106,10 +105,19 @@ def _build_tree(
         for depth in range(1, len(path)):
             all_paths.add(path[:depth])
 
+    # Sections stay in document order (first chunk, then first page), not
+    # alphabetical order as in V1.
+    first_seen = {path: i for i, path in enumerate(buckets.keys())}
+
+    def order(path: tuple[str, ...]) -> tuple[int, int]:
+        own = [first_seen[p] for p in all_paths if p[: len(path)] == path and p in first_seen]
+        pages = [min(buckets[p]["pages"] or {1}) for p in all_paths if p[: len(path)] == path and p in buckets]
+        return (min(own) if own else 10**9, min(pages) if pages else 10**9)
+
     def make_node(path: tuple[str, ...]) -> SectionNode:
         data = buckets.get(path)
         child_paths = sorted(
-            p for p in all_paths if len(p) == len(path) + 1 and p[: len(path)] == path
+            (p for p in all_paths if len(p) == len(path) + 1 and p[: len(path)] == path), key=order
         )
         children = [make_node(p) for p in child_paths]
 
@@ -146,7 +154,7 @@ def _build_tree(
             children=children,
         )
 
-    root_paths = sorted(p for p in all_paths if len(p) == 1)
+    root_paths = sorted((p for p in all_paths if len(p) == 1), key=order)
     return [make_node(p) for p in root_paths]
 
 
@@ -192,40 +200,3 @@ def build_page_index(
 
     roots = _build_tree(buckets, summaries)
     return PageIndex(doc_id=doc_id, source_filename=source_filename, roots=roots)
-
-
-def save_page_index(index: PageIndex, directory: Path | None = None) -> Path:
-    """Persist PageIndex JSON under ``.refinery/pageindex/{doc_id}.json``."""
-    out_dir = directory or PAGEINDEX_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{index.doc_id}.json"
-    path.write_text(index.model_dump_json(indent=2), encoding="utf-8")
-    return path
-
-
-def load_page_index(doc_id: str, directory: Path | None = None) -> PageIndex:
-    """Load a previously saved PageIndex."""
-    path = (directory or PAGEINDEX_DIR) / f"{doc_id}.json"
-    return PageIndex.model_validate_json(path.read_text(encoding="utf-8"))
-
-
-def build_and_save_from_chunks_file(
-    doc_id: str,
-    *,
-    chunks_dir: Path | None = None,
-    source_filename: str = "",
-    summarize: bool = True,
-    llm_client=_AUTO,
-) -> tuple[PageIndex, Path]:
-    """Convenience: load ``{doc_id}.jsonl`` chunks, build, and save PageIndex."""
-    chunks_path = (chunks_dir or CHUNKS_DIR) / f"{doc_id}.jsonl"
-    chunks = load_chunks_jsonl(chunks_path)
-    index = build_page_index(
-        chunks,
-        doc_id=doc_id,
-        source_filename=source_filename,
-        summarize=summarize,
-        llm_client=llm_client,
-    )
-    path = save_page_index(index)
-    return index, path

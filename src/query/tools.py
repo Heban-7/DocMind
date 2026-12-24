@@ -1,29 +1,24 @@
 """
 The three Query Agent tools (Phase 4 Step 5).
 
-Each function is a thin, testable wrapper over PageIndex / Chroma / FactTable.
-They return ``ToolResult`` evidence bundles -- never free-form answers.
+Each function is a thin, testable wrapper over the PageIndex, chunk and fact
+stores. They return ``ToolResult`` evidence bundles -- never free-form answers.
 
   1. pageindex_navigate  -- which sections look relevant?
   2. semantic_search     -- which LDUs match by meaning?
-  3. structured_query    -- which FactTable rows match filters / SQL?
+  3. structured_query    -- which FactTable rows match the filters?
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from src.config import PAGEINDEX_DIR
 from src.facts.models import FactRecord
-from src.facts.store import FactStore
 from src.models.page_index import PageIndex
 from src.models.query import ToolName, ToolTrace
-from src.pageindex.builder import load_page_index
 from src.pageindex.navigate import navigate
 from src.query.evidence import EvidenceHit, ToolResult
 from src.retrieval.embeddings import EmbeddingClient
-from src.retrieval.ingest import semantic_search as chroma_semantic_search
-from src.retrieval.vector_store import ChromaLDUStore, RetrievedChunk
+from src.retrieval.ingest import semantic_search as store_semantic_search
+from src.stores.base import ChunkStore, FactStore, PageIndexStore, RetrievedChunk
 
 
 def pageindex_navigate(
@@ -32,7 +27,7 @@ def pageindex_navigate(
     doc_id: str,
     top_k: int = 5,
     index: PageIndex | None = None,
-    pageindex_dir: Path | None = None,
+    store: PageIndexStore | None = None,
 ) -> ToolResult:
     """Traverse the PageIndex tree and return the top-K matching sections."""
     topic = (topic or "").strip()
@@ -46,7 +41,14 @@ def pageindex_navigate(
         )
         return ToolResult(tool=ToolName.PAGEINDEX_NAVIGATE, hits=[], trace=trace)
 
-    idx = index or load_page_index(doc_id, directory=pageindex_dir or PAGEINDEX_DIR)
+    idx = index or (store.load(doc_id) if store is not None else None)
+    if idx is None:
+        trace = ToolTrace(
+            tool=ToolName.PAGEINDEX_NAVIGATE,
+            arguments=args,
+            summary="no page index for this document",
+        )
+        return ToolResult(tool=ToolName.PAGEINDEX_NAVIGATE, hits=[], trace=trace)
     ranked = navigate(idx, topic, top_k=top_k)
 
     hits: list[EvidenceHit] = []
@@ -104,6 +106,7 @@ def _hit_from_retrieved(chunk: RetrievedChunk) -> EvidenceHit:
             "parent_hierarchy": list(chunk.parent_hierarchy),
             "chunk_type": chunk.chunk_type,
             "distance": chunk.distance,
+            "context": chunk.context,
         },
     )
 
@@ -113,10 +116,10 @@ def tool_semantic_search(
     *,
     doc_id: str | None = None,
     top_k: int = 7,
-    store: ChromaLDUStore | None = None,
+    store: ChunkStore,
     embedder: EmbeddingClient | None = None,
 ) -> ToolResult:
-    """Embed ``query`` and return the nearest LDUs from Chroma."""
+    """Embed ``query`` and return the nearest LDUs from the chunk store."""
     query = (query or "").strip()
     args = {"query": query, "doc_id": doc_id, "top_k": top_k}
 
@@ -128,7 +131,7 @@ def tool_semantic_search(
         )
         return ToolResult(tool=ToolName.SEMANTIC_SEARCH, hits=[], trace=trace)
 
-    retrieved = chroma_semantic_search(
+    retrieved = store_semantic_search(
         query, doc_id=doc_id, top_k=top_k, store=store, embedder=embedder
     )
     hits = [_hit_from_retrieved(r) for r in retrieved]
@@ -140,15 +143,21 @@ def tool_semantic_search(
     return ToolResult(tool=ToolName.SEMANTIC_SEARCH, hits=hits, trace=trace)
 
 
-def _hit_from_fact(fact: FactRecord) -> EvidenceHit:
-    label = fact.metric
-    if fact.period:
-        label = f"{fact.metric} ({fact.period})"
-    excerpt = (
-        f"{fact.metric} = {fact.value_text}"
-        + (f" {fact.unit}" if fact.unit and fact.unit not in fact.value_text else "")
-        + (f" [{fact.period}]" if fact.period else "")
+def _scale_word(scale: float) -> str:
+    return {1e3: " thousand", 1e6: " million", 1e9: " billion", 1e12: " trillion"}.get(scale, "" if scale == 1 else f" x{scale:g}")
+
+
+def _fact_text(fact: FactRecord) -> str:
+    """'Total revenue | 2023/24 | 1,234 (ETB million)'"""
+    unit = fact.unit if fact.unit == "%" else f"{fact.currency or fact.unit}{_scale_word(fact.scale)}".strip()
+    parts = [p for p in (fact.row_group, fact.row_label or fact.metric, fact.column_label) if p]
+    head = " / ".join(dict.fromkeys(parts)) or fact.metric
+    return f"{head} = {fact.value_text}" + (f" ({unit})" if unit and unit not in fact.value_text else "") + (
+        f" [{fact.table_title}]" if fact.table_title else ""
     )
+
+
+def _hit_from_fact(fact: FactRecord, score: float = 1.0) -> EvidenceHit:
     return EvidenceHit(
         tool=ToolName.STRUCTURED_QUERY,
         document_name=fact.document_name,
@@ -156,78 +165,103 @@ def _hit_from_fact(fact: FactRecord) -> EvidenceHit:
         page_number=fact.page_number,
         content_hash=fact.content_hash,
         chunk_id=fact.chunk_id or None,
-        excerpt=(fact.source_excerpt or excerpt)[:400],
-        title=label,
-        score=1.0,
+        excerpt=_fact_text(fact)[:400],
+        title=fact.row_label or fact.metric,
+        score=score,
         extra={
             "metric": fact.metric,
             "value": fact.value,
             "value_text": fact.value_text,
+            "scale": fact.scale,
+            "value_abs": fact.absolute_value,
             "unit": fact.unit,
             "period": fact.period,
+            "column": fact.column_label,
+            "table_id": fact.table_id,
+            "bbox": fact.bbox,  # top-left origin; citations convert it
             "fact_id": fact.id,
+        },
+    )
+
+
+def _format_value(value: float, unit: str) -> str:
+    if unit == "%":
+        return f"{value:+.2f}%"
+    if abs(value) >= 1000:
+        return f"{value:,.0f}" + (f" {unit}" if unit else "")
+    return f"{value:,.4g}" + (f" {unit}" if unit else "")
+
+
+def _hit_from_computed(result, computed, index: int) -> EvidenceHit:
+    from src.facts.query import CHANGE_OPS
+
+    spec = result.spec
+    inputs = [f for f in result.facts if f.id in computed.inputs]
+    anchor = inputs[-1] if inputs else (result.facts[0] if result.facts else None)
+    if spec.op in CHANGE_OPS and len(inputs) == 2:
+        a, b = inputs
+        what = f"{spec.op.replace('_', ' ')} of '{a.row_label or a.metric}' from {spec.periods[0]} ({_fact_text(a).split(' = ')[-1]}) to {spec.periods[1]} ({_fact_text(b).split(' = ')[-1]})"
+    else:
+        what = f"{computed.formula} of '{spec.metric}' over {len(inputs)} cell(s)"
+    excerpt = f"COMPUTED BY THE DATABASE from the cited cells: {what} = {_format_value(computed.value, computed.unit)}"
+    return EvidenceHit(
+        tool=ToolName.STRUCTURED_QUERY,
+        document_name=anchor.document_name if anchor else "",
+        doc_id=anchor.doc_id if anchor else "",
+        page_number=anchor.page_number if anchor else 1,
+        content_hash=anchor.content_hash if anchor else "",
+        excerpt=excerpt[:500],
+        title=f"{spec.op}: {spec.metric}",
+        score=2.0 - 0.01 * index,
+        extra={
+            "computed": True,
+            "op": spec.op,
+            "value": computed.value,
+            "unit": computed.unit,
+            "formula": computed.formula,
+            "inputs": list(computed.inputs),
+            "bbox": anchor.bbox if anchor else None,
+            # every input cell on the anchor's page: a change is boxed on both figures
+            "bboxes": [f.bbox for f in inputs if f.bbox and anchor and f.page_number == anchor.page_number],
         },
     )
 
 
 def structured_query(
     *,
+    store: FactStore,
     doc_id: str | None = None,
+    spec: dict | None = None,
     metric_contains: str | None = None,
     period_contains: str | None = None,
-    sql: str | None = None,
     limit: int = 20,
-    store: FactStore | None = None,
 ) -> ToolResult:
-    """Query the FactTable via safe filters or a read-only SELECT.
+    """Ask the FactTable a checked question; computations come from the database.
 
-    Prefer ``metric_contains`` / ``period_contains`` for agent use. Pass ``sql``
-    only for explicit SELECT power queries (still blocked from writes).
+    ``spec`` is a FactQuery as JSON: ``{"op": "percent_change", "metric":
+    "total revenue", "periods": ["2022/23", "2023/24"]}``. The older
+    ``metric_contains`` / ``period_contains`` filters still work and mean a
+    lookup. There is no way to send SQL.
     """
-    args = {
-        "doc_id": doc_id,
-        "metric_contains": metric_contains,
-        "period_contains": period_contains,
-        "sql": sql,
-        "limit": limit,
-    }
-    store = store or FactStore()
+    from pydantic import ValidationError
 
-    hits: list[EvidenceHit] = []
-    if sql and sql.strip():
-        rows = store.select(sql)
-        # Map raw SQL dict rows into EvidenceHits when columns match schema.
-        for row in rows[:limit]:
-            fact = FactRecord(
-                id=str(row.get("id") or ""),
-                doc_id=str(row.get("doc_id") or doc_id or ""),
-                document_name=str(row.get("document_name") or ""),
-                metric=str(row.get("metric") or ""),
-                value=row.get("value"),
-                value_text=str(row.get("value_text") or row.get("value") or ""),
-                unit=str(row.get("unit") or ""),
-                period=str(row.get("period") or ""),
-                page_number=int(row.get("page_number") or 1),
-                content_hash=str(row.get("content_hash") or ""),
-                chunk_id=str(row.get("chunk_id") or ""),
-                source_excerpt=str(row.get("source_excerpt") or ""),
-            )
-            if fact.metric or fact.value_text:
-                hits.append(_hit_from_fact(fact))
-        summary = f"sql returned {len(hits)} row(s)"
-    else:
-        facts = store.search(
-            doc_id=doc_id,
-            metric_contains=metric_contains,
-            period_contains=period_contains,
-            limit=limit,
-        )
-        hits = [_hit_from_fact(f) for f in facts]
-        summary = f"{len(hits)} fact row(s)"
+    from src.facts.query import FactQuery
 
-    trace = ToolTrace(
-        tool=ToolName.STRUCTURED_QUERY, arguments=args, summary=summary
-    )
+    raw = dict(spec or {})
+    if not raw and metric_contains:
+        raw = {"op": "lookup", "metric": metric_contains, "periods": [period_contains] if period_contains else [], "limit": limit}
+    args = {"doc_id": doc_id, **raw}
+    try:
+        query = FactQuery.model_validate(raw)
+    except ValidationError as exc:
+        trace = ToolTrace(tool=ToolName.STRUCTURED_QUERY, arguments=args, summary=f"rejected spec: {exc.errors()[0]['msg']}")
+        return ToolResult(tool=ToolName.STRUCTURED_QUERY, hits=[], trace=trace)
+
+    result = store.run_query(query, doc_id=doc_id)
+    hits = [_hit_from_computed(result, c, i) for i, c in enumerate(result.computed)]
+    hits += [_hit_from_fact(f, score=1.0 - 0.01 * i) for i, f in enumerate(result.facts)]
+    summary = f"{query.op}: {len(result.facts)} fact(s)" + (f", {len(result.computed)} computed" if result.computed else "")
+    trace = ToolTrace(tool=ToolName.STRUCTURED_QUERY, arguments={"doc_id": doc_id, **query.model_dump()}, summary=summary)
     return ToolResult(tool=ToolName.STRUCTURED_QUERY, hits=hits, trace=trace)
 
 
