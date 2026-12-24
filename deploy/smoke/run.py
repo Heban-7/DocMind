@@ -146,8 +146,21 @@ def use_it() -> None:
     scanned, engines, _ = read_report(token, "scan.pdf", scan)
     check("the scan was read by Tesseract", sum(n for name, n in engines.items() if "text_layer" not in name) == 2, engines)
     memory()
-
-    print()
+    long = compose("exec", "-T", "worker", "python", "-c", """
+import io, sys
+import pypdfium2 as pdfium
+one = pdfium.PdfDocument(sys.stdin.buffer.read()); many = pdfium.PdfDocument.new()
+for _ in range(15): many.import_pages(one)
+out = io.BytesIO(); many.save(out); sys.stdout.buffer.write(out.getvalue())
+""", data=sample)
+    print("cpus", compose("exec", "-T", "worker", "nproc"))
+    read_report(token, "60-tables.pdf", long)
+    memory()
+    big = compose("exec", "-T", "worker", "python", "-c", MAKE_SCAN.replace("[:2]]", "[:20]]"), data=long)
+    _, engines, _ = read_report(token, "20-scans.pdf", big)
+    print(engines)
+    memory()
+    return
     codes = [call("POST", "/api/auth/register", body={"email": f"v{i}@example.com", "password": "x" * 12}, headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] for i in range(6)]
     check("one visitor cannot make many accounts, whatever address they claim", codes == [201] * 4 + [429] * 2, codes)
     codes = [call("POST", "/api/auth/login", body={**who, "password": "wrong"})[0] for _ in range(11)]

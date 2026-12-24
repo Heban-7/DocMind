@@ -6,7 +6,12 @@ services:
       PYTHONPATH: /smoke
     volumes:
       - ./smoke:/smoke:ro
-  worker: *faked
+  worker:
+    cpuset: "0,1"
+    environment:
+      PYTHONPATH: /smoke
+    volumes:
+      - ./smoke:/smoke:ro
   fake-openai:
     image: ${DOCMIND_IMAGE:-ghcr.io/heban-7/docmind:latest}
     command: ["python", "/smoke/fake_openai.py"]
