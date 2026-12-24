@@ -35,10 +35,16 @@ function LibraryState({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [reviewCount, setReviewCount] = useState(0);
 
+  const [failures, setFailures] = useState(0);
+
+  // a list that could not be loaded stays unknown (null), never "no reports yet"
   const refreshDocuments = useCallback(() => {
     fetchDocuments()
-      .then((r) => setDocuments(r.documents))
-      .catch(() => setDocuments((cur) => cur ?? []));
+      .then((r) => {
+        setDocuments(r.documents);
+        setFailures(0);
+      })
+      .catch(() => setFailures((n) => n + 1));
   }, []);
   const refreshThreads = useCallback(() => {
     fetchThreads()
@@ -59,6 +65,14 @@ function LibraryState({ children }: { children: ReactNode }) {
     refreshThreads();
     refreshReview();
   }, [isAuthenticated, refreshDocuments, refreshThreads, refreshReview]);
+
+  // ask again while a report is being read, or after the list failed to load
+  const reading = documents?.some((d) => d.status !== "indexed" && d.status !== "failed") ?? false;
+  useEffect(() => {
+    if (!isAuthenticated || (!reading && !failures)) return;
+    const t = setTimeout(refreshDocuments, failures ? Math.min(30_000, 4000 * failures) : 4000);
+    return () => clearTimeout(t);
+  }, [isAuthenticated, reading, failures, documents, refreshDocuments]);
 
   return (
     <LibraryContext.Provider value={{ documents, threads, reviewCount, refreshDocuments, refreshThreads, refreshReview }}>

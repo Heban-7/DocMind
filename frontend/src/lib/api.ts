@@ -46,6 +46,22 @@ export class OfflineError extends Error {
   }
 }
 
+/** The API answered, but with an error; `status` says which kind. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** The server is off, starting or overloaded: worth asking again, unlike a refusal such as "not found". */
+export function isPassing(err: unknown): boolean {
+  return err instanceof OfflineError || (err instanceof ApiError && (err.status >= 500 || err.status === 429));
+}
+
 /** fetch, but a server that cannot be reached is an OfflineError instead of the browser's "Failed to fetch". */
 async function reach(url: string, options?: RequestInit): Promise<Response> {
   try {
@@ -87,6 +103,8 @@ async function authFetch(url: string, options: RequestInit = {}): Promise<Respon
   if (res.status === 401) {
     clearStoredToken();
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      // a full page load, so nothing of the signed-out account stays in memory
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/login";
     }
   }
@@ -101,6 +119,7 @@ function parseApiError(data: ApiErrorBody, status: number, defaultMsg: string): 
   if (Array.isArray(data.detail)) {
     return data.detail
       .map((e: { msg?: string; message?: string } | string) => (typeof e === "string" ? e : e.msg || e.message || JSON.stringify(e)))
+      .map((msg) => msg.replace(/^Value error, /, ""))
       .join("; ");
   }
   if (data.detail && typeof data.detail === "object") {
@@ -119,7 +138,7 @@ export async function registerUser(email: string, password: string): Promise<Use
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Registration failed"));
+    throw new ApiError(parseApiError(data, res.status, "Registration failed"), res.status);
   }
   return res.json();
 }
@@ -132,7 +151,7 @@ export async function loginUser(email: string, password: string): Promise<TokenR
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Login failed"));
+    throw new ApiError(parseApiError(data, res.status, "Login failed"), res.status);
   }
   return res.json();
 }
@@ -144,7 +163,7 @@ export async function fetchMe(): Promise<UserProfile> {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Failed to fetch profile"));
+    throw new ApiError(parseApiError(data, res.status, "Failed to fetch profile"), res.status);
   }
   return res.json();
 }
@@ -160,7 +179,7 @@ export async function sendContactMessage(message: ContactMessageIn): Promise<voi
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "The message was not sent"));
+    throw new ApiError(parseApiError(data, res.status, "The message was not sent"), res.status);
   }
 }
 
@@ -169,7 +188,7 @@ export async function fetchContactMessages(): Promise<ContactMessage[]> {
   const res = await authFetch(`${API_BASE}/contact/messages`, { method: "GET", cache: "no-store" });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Messages could not be loaded"));
+    throw new ApiError(parseApiError(data, res.status, "Messages could not be loaded"), res.status);
   }
   return (await res.json()).messages;
 }
@@ -193,41 +212,20 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const token = getStoredToken();
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  const res = await reach(`${API_BASE}/upload`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
-
+  const res = await authFetch(`${API_BASE}/upload`, { method: "POST", body: formData });
   if (!res.ok) {
-    // Handle 401 separately
-    if (res.status === 401) {
-      clearStoredToken();
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-        window.location.href = "/login";
-      }
-    }
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Upload failed"));
+    throw new ApiError(parseApiError(data, res.status, "Upload failed"), res.status);
   }
   return res.json();
 }
 
 /** Current status and progress of one document. */
 export async function fetchDocumentStatus(docId: string): Promise<DocumentInfo> {
-  const token = getStoredToken();
-  const res = await reach(`${API_BASE}/documents/${encodeURIComponent(docId)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await authFetch(`${API_BASE}/documents/${encodeURIComponent(docId)}`, { cache: "no-store" });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Status check failed"));
+    throw new ApiError(parseApiError(data, res.status, "Status check failed"), res.status);
   }
   return res.json();
 }
@@ -242,7 +240,7 @@ export async function sendChatMessage(payload: ChatRequest): Promise<ChatRespons
 
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Chat query failed"));
+    throw new ApiError(parseApiError(data, res.status, "Chat query failed"), res.status);
   }
   return res.json();
 }
@@ -279,7 +277,7 @@ export async function sendChatMessageStream(
 
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      throw new Error(parseApiError(data, res.status, "Chat stream failed"));
+      throw new ApiError(parseApiError(data, res.status, "Chat stream failed"), res.status);
     }
 
     const reader = res.body?.getReader();
@@ -353,7 +351,7 @@ export async function fetchModels(): Promise<ModelCatalog> {
   const res = await authFetch(`${API_BASE}/models`, { method: "GET", cache: "no-store" });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Failed to load models"));
+    throw new ApiError(parseApiError(data, res.status, "Failed to load models"), res.status);
   }
   return res.json();
 }
@@ -365,8 +363,8 @@ export async function fetchHistory(threadId: string): Promise<HistoryResponse> {
     cache: "no-store",
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(detail.detail || `History fetch failed: ${res.status}`);
+    const data = await res.json().catch(() => null);
+    throw new ApiError(parseApiError(data, res.status, "History fetch failed"), res.status);
   }
   return res.json();
 }
@@ -378,8 +376,8 @@ export async function fetchThreads(): Promise<ThreadListResponse> {
     cache: "no-store",
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(detail.detail || `Threads fetch failed: ${res.status}`);
+    const data = await res.json().catch(() => null);
+    throw new ApiError(parseApiError(data, res.status, "Threads fetch failed"), res.status);
   }
   return res.json();
 }
@@ -391,8 +389,8 @@ export async function fetchDocuments(): Promise<DocumentListResponse> {
     cache: "no-store",
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(detail.detail || `Documents fetch failed: ${res.status}`);
+    const data = await res.json().catch(() => null);
+    throw new ApiError(parseApiError(data, res.status, "Documents fetch failed"), res.status);
   }
   return res.json();
 }
@@ -410,18 +408,14 @@ export function documentPdfSource(docId: string): { url: string; httpHeaders: Re
 export async function fetchPdfLink(docId: string): Promise<string> {
   const res = await authFetch(`${API_BASE}/documents/${encodeURIComponent(docId)}/link`, { method: "POST" });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(parseApiError(data, res.status, "Could not open the PDF"));
+  if (!res.ok) throw new ApiError(parseApiError(data, res.status, "Could not open the PDF"), res.status);
   return `${API_BASE}${data.url}`;
 }
 
 async function getJson<T>(path: string, what: string, init: RequestInit = {}): Promise<T> {
   const res = await authFetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const err = new Error(parseApiError(data, res.status, what)) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
-  }
+  if (!res.ok) throw new ApiError(parseApiError(data, res.status, what), res.status);
   return data as T;
 }
 
@@ -446,7 +440,7 @@ export async function fetchFields(docId: string, schema?: string): Promise<Field
   try {
     return await getJson<FieldExtraction>(`/documents/${encodeURIComponent(docId)}/fields${q}`, "Could not load the fields");
   } catch (e) {
-    if ((e as { status?: number }).status === 404 && !/document not found/i.test((e as Error).message)) return null;
+    if (e instanceof ApiError && e.status === 404 && !/document not found/i.test(e.message)) return null;
     throw e;
   }
 }
@@ -475,7 +469,7 @@ export async function downloadExport(schema: string, fmt: "csv" | "xlsx", docume
   const res = await authFetch(`${API_BASE}/exports/${encodeURIComponent(schema)}.${fmt}${q ? `?${q}` : ""}`);
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(parseApiError(data, res.status, "Export failed"));
+    throw new ApiError(parseApiError(data, res.status, "Export failed"), res.status);
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

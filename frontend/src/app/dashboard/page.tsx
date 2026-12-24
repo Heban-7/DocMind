@@ -46,26 +46,13 @@ function Chat() {
   const search = useSearchParams();
   const { isAuthenticated } = useAuth();
   const { documents, refreshThreads, refreshDocuments } = useLibrary();
-  const { messages, isLoading, error: chatError, threadId, activeDocId, send, loadThread, newChat, answerLocally } = useChat();
-  const {
-    uploadState,
-    uploadingThreadId,
-    selectedFile,
-    error: uploadError,
-    upload,
-    getThreadDocument,
-    setThreadDocument,
-    progress,
-    progressLabel,
-    pendingFile,
-    setPendingFile,
-  } = useUpload();
+  const { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat, isShown, answerLocally, clearError } = useChat();
+  const { uploads, upload, watch, getThreadDocument, setThreadDocument, pendingFile, setPendingFile } = useUpload();
   const { close: closeEvidence } = useEvidence();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scope, setScope] = useState<SearchScope>("report");
   const [strict, setStrict] = useState(tools.strict);
   const [selectedModel, setSelectedModel] = useState(tools.model); // "" = the server default (GET /models)
-  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
   // the address says which chat or report is open, so leaving for the fields
   // page (or reloading) and coming back finds it again
@@ -73,35 +60,39 @@ function Chat() {
   const asked = messages.some((m) => m.role === "user");
 
   const activeDoc = getThreadDocument(threadId);
-  const isCurrentThreadUploading = uploadingThreadId === threadId && uploadState !== "idle";
-  const uploadingNow = isCurrentThreadUploading && uploadState !== "indexed";
-
-  const latestError = chatError || null;
-  const activeError = latestError && latestError !== dismissedError ? latestError : null;
+  const incoming = uploads[threadId];
+  const uploadingNow = !!incoming && (incoming.state === "uploading" || incoming.state === "processing");
 
   const handleUpload = async (file: File) => {
-    setDismissedError(null);
-    const doc = await upload(file, threadId);
-    if (doc) {
-      setThreadDocument(threadId, doc);
-      setScope("report");
-      if (!asked) show({ report: doc.document_id });
-    }
+    clearError();
+    setScope("report");
+    await upload(file, threadId, (stored) => {
+      refreshDocuments(); // the library lists it while it is read
+      // the address names the report from now on, so a reload finds it again
+      if (isShown(threadId) && !asked) show({ report: stored.document_id });
+    });
     refreshDocuments();
     refreshThreads();
   };
 
+  /** Attach a report to a chat, with its progress when the server is still reading it. */
+  const attach = (doc: DocumentInfo, id: string) => {
+    if (doc.status === "indexed" || doc.searchable) setThreadDocument(id, doc);
+    if (doc.status !== "indexed" && !uploads[id]) void watch(doc, id);
+  };
+
   const handleSelectThread = async (id: string) => {
     closeEvidence();
-    const res = await loadThread(id);
-    if (res?.document_info) setThreadDocument(id, res.document_info);
-    setScope(res?.document_info ? "report" : "all");
     show({ thread: id });
+    const res = await loadThread(id);
+    if (res?.document_info) attach(res.document_info, id);
+    // another chat may have been opened while this one loaded
+    if (isShown(id)) setScope(res?.document_info ? "report" : "all");
   };
 
   const handlePickDocument = (doc: DocumentInfo) => {
     setScope("report");
-    setThreadDocument(threadId, doc);
+    attach(doc, threadId);
     show({ report: doc.document_id });
   };
 
@@ -124,7 +115,7 @@ function Chat() {
     const report = search.get("report");
     if (!id && report) {
       fetchDocumentStatus(report)
-        .then((doc) => (doc.status === "indexed" ? handlePickDocument(doc) : show()))
+        .then(handlePickDocument)
         .catch(() => show());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,10 +133,18 @@ function Chat() {
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages, uploadState]);
+  }, [messages, incoming?.state]);
 
   const handleSend = async (text: string, modelOverride?: string) => {
     const currentDocId = activeDoc?.document_id || activeDocId;
+    if (uploadingNow && !incoming.searchable && scope === "report") {
+      answerLocally(
+        text,
+        `${displayFileName(incoming.fileName)} is still being read, so there is nothing to search in it yet. ` +
+          "Ask again when its first pages are ready; the progress is at the top of this chat.",
+      );
+      return;
+    }
     // nothing uploaded yet: say so here instead of searching an empty library
     if (!currentDocId && documents !== null && documents.length === 0) {
       answerLocally(text, NO_DOCUMENT_REPLY);
@@ -153,7 +152,8 @@ function Chat() {
     }
     const allReports = scope === "all" || !currentDocId;
     show({ thread: threadId });
-    await send(text, allReports ? undefined : currentDocId, {
+    await send(threadId, text, {
+      documentId: allReports ? undefined : currentDocId,
       federatedSearch: allReports,
       auditMode: strict && !allReports,
       model: modelOverride || selectedModel,
@@ -162,7 +162,7 @@ function Chat() {
   };
 
   /** nothing asked and no report chosen: the first screen of a new chat */
-  const opening = messages.length === 0 && !isCurrentThreadUploading && !activeDoc && !search.get("thread") && !search.get("report");
+  const opening = messages.length === 0 && !isLoading && !incoming && !activeDoc && !search.get("thread") && !search.get("report");
 
   // the question box glides from the middle to the bottom when the conversation starts, as on the homepage
   const boxRef = useRef<HTMLDivElement>(null);
@@ -190,7 +190,7 @@ function Chat() {
         : "Answer ready."
       : "";
 
-  const title = activeDoc ? displayFileName(activeDoc.file_name) : uploadingNow && selectedFile ? displayFileName(selectedFile.name) : "New chat";
+  const title = activeDoc ? displayFileName(activeDoc.file_name) : uploadingNow ? displayFileName(incoming.fileName) : "New chat";
 
   return (
     <AppShell
@@ -203,19 +203,19 @@ function Chat() {
         onSelectThread: handleSelectThread,
         onNewChat: handleNewChat,
         onUpload: handleUpload,
-        uploadState: isCurrentThreadUploading ? uploadState : "idle",
+        uploadState: incoming?.state ?? "idle",
       }}
     >
-      {activeError && (
+      {error && (
         <div
           role="alert"
           className="flex items-center justify-between gap-2 bg-query-wash px-4 py-2 text-small text-query sm:px-6"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Icon name="error" size={18} />
-            <span>{activeError}</span>
+            <span>{error}</span>
           </span>
-          <IconButton icon="close" label="Dismiss the error" size="sm" onClick={() => setDismissedError(latestError)} />
+          <IconButton icon="close" label="Dismiss the error" size="sm" onClick={clearError} />
         </div>
       )}
 
@@ -229,15 +229,10 @@ function Chat() {
           >
             {opening && <WelcomeTitle documents={documents} />}
             <div className={opening ? "hidden" : "flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10"}>
-              {isCurrentThreadUploading && (uploadingNow || uploadState === "error") ? (
+              {uploadingNow || incoming?.state === "error" ? (
                 <ProcessingProgressMessage
-                  fileName={selectedFile?.name || "Document.pdf"}
-                  fileSizeMb={selectedFile ? (selectedFile.size / (1024 * 1024)).toFixed(2) : null}
-                  uploadState={uploadState}
-                  progress={progress}
-                  progressLabel={progressLabel}
-                  error={uploadError}
-                  onRetry={selectedFile ? () => void handleUpload(selectedFile) : undefined}
+                  upload={incoming}
+                  onRetry={incoming.file ? () => void handleUpload(incoming.file as File) : undefined}
                 />
               ) : activeDoc ? (
                 <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} chat={asked ? threadId : undefined} />

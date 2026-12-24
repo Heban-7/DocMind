@@ -1,26 +1,41 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from "react";
-import { fetchDocumentStatus, uploadDocument } from "@/lib/api";
-import type { UploadedDocument, UploadState, DocumentInfo } from "@/lib/types";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
 import { useAuth } from "@/context/AuthContext";
+import { fetchDocumentStatus, isPassing, uploadDocument } from "@/lib/api";
+import type { DocumentInfo, UploadedDocument, UploadResponse, UploadState } from "@/lib/types";
 
 const LOCAL_STORAGE_KEY_PREFIX = "docmind_thread_docs_";
+const POLL_MS = 1500;
+const LONGEST_MS = 60 * 60 * 1000;
 
-interface UploadContextType {
-  uploadState: UploadState;
-  uploadingThreadId: string | null;
-  selectedFile: File | null;
-  error: string | null;
-  /** Real progress reported by the server while the document is read (0-1). */
+/** A report on its way into one chat: from the upload until every page is read. */
+export interface ThreadUpload {
+  state: UploadState;
+  fileName: string;
+  /** the chosen file, for the retry; absent when the page was reloaded meanwhile */
+  file?: File;
+  /** real progress reported by the server while the document is read (0-1) */
   progress: number;
   /** e.g. "Reading page 40 of 161" */
-  progressLabel: string;
-  threadDocMap: Record<string, UploadedDocument>;
-  upload: (file: File, threadId?: string) => Promise<UploadedDocument | null>;
+  label: string;
+  /** questions can already use the pages read so far */
+  searchable: boolean;
+  error?: string;
+}
+
+type ThreadDocs = Record<string, UploadedDocument>;
+
+interface UploadContextType {
+  /** the uploads of this visit, by the chat they were started in */
+  uploads: Record<string, ThreadUpload>;
+  /** resolves when the report is read (or null when it failed); `onStored` is called as soon as the server has the file */
+  upload: (file: File, threadId: string, onStored?: (doc: UploadResponse) => void) => Promise<UploadedDocument | null>;
+  /** show the progress of a report the server is already reading */
+  watch: (doc: DocumentInfo, threadId: string) => Promise<UploadedDocument | null>;
   setThreadDocument: (threadId: string, doc: UploadedDocument | DocumentInfo) => void;
   getThreadDocument: (threadId: string) => UploadedDocument | null;
-  reset: () => void;
   /** a file chosen on another page, uploaded once the chat opens */
   pendingFile: File | null;
   setPendingFile: (file: File | null) => void;
@@ -28,146 +43,151 @@ interface UploadContextType {
 
 const UploadContext = createContext<UploadContextType | undefined>(undefined);
 
+function savedDocs(key: string): ThreadDocs {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function progressLabel(info: DocumentInfo): string {
+  const stage = info.stage || info.status;
+  if (stage === "queued") return "Waiting for a worker";
+  if (stage === "reading") return `Reading page ${info.pages_done ?? 0} of ${info.page_count}`;
+  if (stage === "layout") return `Tables and scans: ${info.pages_done ?? 0} of ${info.page_count} pages`;
+  if (stage === "indexing") return "Indexing";
+  if (stage === "retrying") return "Retrying after an error";
+  return "Processing";
+}
+
 export function UploadProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const storageKey = user ? `${LOCAL_STORAGE_KEY_PREFIX}${user.id}` : null;
 
-  const [uploadState, setUploadState] = useState<UploadState>("idle");
-  const [uploadingThreadId, setUploadingThreadId] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<number>(0);
-  const [progressLabel, setProgressLabel] = useState<string>("");
+  const [uploads, setUploads] = useState<Record<string, ThreadUpload>>({});
+  /** the newest upload of each chat: an older one stops reporting */
+  const runs = useRef<Record<string, number>>({});
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  // the documents bound to chat threads, per account (saved in localStorage)
-  const [maps, setMaps] = useState<Record<string, Record<string, UploadedDocument>>>({});
-  const threadDocMap = useMemo<Record<string, UploadedDocument>>(() => {
-    if (!storageKey) return {};
-    if (maps[storageKey]) return maps[storageKey];
-    try {
-      const saved = typeof window === "undefined" ? null : localStorage.getItem(storageKey);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
+
+  // the documents bound to chat threads, per account (kept in localStorage)
+  const [maps, setMaps] = useState<Record<string, ThreadDocs>>({});
+  const threadDocs = useMemo<ThreadDocs>(() => {
+    if (!storageKey || typeof window === "undefined") return {};
+    return maps[storageKey] ?? savedDocs(storageKey);
   }, [maps, storageKey]);
 
-  // Sync to localStorage on threadDocMap change
-  const persistThreadDocs = useCallback((map: Record<string, UploadedDocument>) => {
-    if (!storageKey) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(map));
-    } catch {
-      // Ignore localStorage write errors
+  useEffect(() => {
+    for (const [key, docs] of Object.entries(maps)) {
+      try {
+        // another tab may have saved chats of its own meanwhile
+        localStorage.setItem(key, JSON.stringify({ ...savedDocs(key), ...docs }));
+      } catch {
+        // storage is full or blocked: the binding still holds for this visit
+      }
     }
-  }, [storageKey]);
+  }, [maps]);
 
-  const setThreadDocument = useCallback((threadId: string, doc: UploadedDocument | DocumentInfo) => {
-    if (!threadId || !doc) return;
-    const uploadedDoc: UploadedDocument = {
-      document_id: doc.document_id,
-      file_name: doc.file_name,
-      page_count: doc.page_count,
-      strategy_tier: doc.strategy_tier,
-      status: doc.status,
-      uploadedAt: (doc as UploadedDocument).uploadedAt || Date.now(),
-    };
-    if (!storageKey) return;
-    const next = { ...threadDocMap, [threadId]: uploadedDoc };
-    persistThreadDocs(next);
-    setMaps((m) => ({ ...m, [storageKey]: next }));
-  }, [persistThreadDocs, storageKey, threadDocMap]);
-
-  const getThreadDocument = useCallback((threadId: string): UploadedDocument | null => {
-    if (!threadId) return null;
-    return threadDocMap[threadId] || null;
-  }, [threadDocMap]);
-
-  const upload = useCallback(async (file: File, threadId?: string): Promise<UploadedDocument | null> => {
-    setSelectedFile(file);
-    setUploadState("uploading");
-    if (threadId) setUploadingThreadId(threadId);
-    setError(null);
-
-    try {
-      setProgress(0);
-      setProgressLabel("Uploading");
-      const res = await uploadDocument(file);
-      setUploadState("processing");
-
-      // The upload returns at once; the worker reads the PDF in the background.
-      let info = res as { status: string; stage?: string; pages_done?: number; page_count: number; progress?: number; error?: string | null; strategy_tier: string };
-      const started = Date.now();
-      while (info.status !== "indexed" && info.status !== "failed") {
-        const stage = info.stage || info.status;
-        setProgress(info.progress ?? 0);
-        setProgressLabel(
-          stage === "queued" ? "Waiting for a worker" :
-          stage === "reading" ? `Reading page ${info.pages_done ?? 0} of ${info.page_count}` :
-          stage === "layout" ? `Tables and scans: ${info.pages_done ?? 0} of ${info.page_count} pages` :
-          stage === "indexing" ? "Indexing" :
-          stage === "retrying" ? "Retrying after an error" : "Processing"
-        );
-        if (Date.now() - started > 60 * 60 * 1000) throw new Error("Processing is taking longer than an hour");
-        await new Promise((r) => setTimeout(r, 1500));
-        info = await fetchDocumentStatus(res.document_id);
-      }
-      if (info.status === "failed") {
-        throw new Error(info.error || "The document could not be processed");
-      }
-      setProgress(1);
-      setProgressLabel("Ready");
-
-      const doc: UploadedDocument = {
-        document_id: res.document_id,
-        file_name: res.file_name,
-        page_count: info.page_count,
-        strategy_tier: info.strategy_tier,
-        status: info.status,
-        uploadedAt: Date.now(),
+  const setThreadDocument = useCallback(
+    (threadId: string, doc: UploadedDocument | DocumentInfo) => {
+      if (!storageKey) return;
+      const bound: UploadedDocument = {
+        document_id: doc.document_id,
+        file_name: doc.file_name,
+        page_count: doc.page_count,
+        strategy_tier: doc.strategy_tier,
+        status: doc.status,
+        uploadedAt: "uploadedAt" in doc ? doc.uploadedAt : Date.now(),
       };
+      setMaps((m) => ({ ...m, [storageKey]: { ...(m[storageKey] ?? savedDocs(storageKey)), [threadId]: bound } }));
+    },
+    [storageKey],
+  );
 
-      if (threadId) {
-        setThreadDocument(threadId, doc);
-      }
+  const getThreadDocument = useCallback((threadId: string) => threadDocs[threadId] ?? null, [threadDocs]);
 
-      setUploadState("indexed");
-      return doc;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
-      setUploadState("error");
-      return null;
-    }
-  }, [setThreadDocument]);
-
-  const reset = useCallback(() => {
-    setUploadState("idle");
-    setUploadingThreadId(null);
-    setSelectedFile(null);
-    setError(null);
+  const start = useCallback((threadId: string, first: ThreadUpload) => {
+    const run = (runs.current[threadId] = (runs.current[threadId] ?? 0) + 1);
+    const current = () => runs.current[threadId] === run;
+    const report = (edit: Partial<ThreadUpload>) => {
+      if (current()) setUploads((all) => ({ ...all, [threadId]: { ...all[threadId], ...edit } }));
+    };
+    setUploads((all) => ({ ...all, [threadId]: first }));
+    return { current, report };
   }, []);
 
-  return (
-    <UploadContext.Provider
-      value={{
-        uploadState,
-        uploadingThreadId,
-        selectedFile,
-        error,
-        progress,
-        progressLabel,
-        threadDocMap,
-        upload,
-        setThreadDocument,
-        getThreadDocument,
-        reset,
-        pendingFile,
-        setPendingFile,
-      }}
-    >
-      {children}
-    </UploadContext.Provider>
+  /** Follow a report until it is read. A server that stops answering is asked again: the reading goes on without this page. */
+  const follow = useCallback(
+    async (first: DocumentInfo, threadId: string, { current, report }: ReturnType<typeof start>) => {
+      let info = first;
+      let bound = false;
+      const since = Date.now();
+      let answered = true;
+      while (info.status !== "indexed" && info.status !== "failed") {
+        report(
+          answered
+            ? { state: "processing", progress: info.progress ?? 0, label: progressLabel(info), searchable: !!info.searchable }
+            : { label: "DocMind's server isn't answering. Trying again" },
+        );
+        if (info.searchable && !bound) {
+          bound = true;
+          setThreadDocument(threadId, info);
+        }
+        if (Date.now() - since > LONGEST_MS) {
+          throw new Error("This is taking longer than an hour. DocMind goes on reading it: look for it in the library later.");
+        }
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        if (!current()) return null;
+        try {
+          info = await fetchDocumentStatus(first.document_id);
+          answered = true;
+        } catch (err) {
+          if (!isPassing(err)) throw err;
+          answered = false;
+        }
+      }
+      if (info.status === "failed") throw new Error(info.error || "The document could not be read.");
+      const doc: UploadedDocument = { ...info, uploadedAt: Date.now() };
+      setThreadDocument(threadId, doc);
+      report({ state: "indexed", progress: 1, label: "Ready", searchable: true });
+      return doc;
+    },
+    [setThreadDocument],
   );
+
+  const upload = useCallback(
+    async (file: File, threadId: string, onStored?: (doc: UploadResponse) => void) => {
+      const run = start(threadId, { state: "uploading", fileName: file.name, file, progress: 0, label: "Uploading", searchable: false });
+      try {
+        const stored = await uploadDocument(file);
+        onStored?.(stored);
+        return await follow(stored, threadId, run);
+      } catch (err) {
+        run.report({ state: "error", error: err instanceof Error ? err.message : "The upload failed." });
+        return null;
+      }
+    },
+    [start, follow],
+  );
+
+  const watch = useCallback(
+    async (doc: DocumentInfo, threadId: string) => {
+      const run = start(threadId, { state: "processing", fileName: doc.file_name, progress: 0, label: "Reading", searchable: !!doc.searchable });
+      try {
+        return await follow(doc, threadId, run);
+      } catch (err) {
+        run.report({ state: "error", error: err instanceof Error ? err.message : "The document could not be read." });
+        return null;
+      }
+    },
+    [start, follow],
+  );
+
+  const value = useMemo(
+    () => ({ uploads, upload, watch, setThreadDocument, getThreadDocument, pendingFile, setPendingFile }),
+    [uploads, upload, watch, setThreadDocument, getThreadDocument, pendingFile],
+  );
+  return <UploadContext.Provider value={value}>{children}</UploadContext.Provider>;
 }
 
 export function useUploadContext() {

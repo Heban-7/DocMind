@@ -1,157 +1,43 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
-import { fetchHistory, sendChatMessageStream } from "@/lib/api";
-import type { ChatMessageUI } from "@/lib/types";
+import { useCallback, useRef, useState } from "react";
 
+import { NO_CONVERSATION, useConversations } from "@/context/ChatContext";
+
+/** The conversation on the screen: which one it is, and what can be done with it. */
 export function useChat() {
-  const [messages, setMessages] = useState<ChatMessageUI[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { conversations, ask, open, answerLocally: answerIn, clearError: clearIn } = useConversations();
   const [threadId, setThreadId] = useState<string>(() => crypto.randomUUID());
-  const [threadDocs, setThreadDocs] = useState<Record<string, string>>({});
-  const threadIdRef = useRef<string>(threadId);
-  const threadDocMapRef = useRef<Record<string, string>>({});
-  const activeDocId = threadDocs[threadId];
+  const shown = useRef(threadId);
+  const { messages, busy, error, documentId } = conversations[threadId] ?? NO_CONVERSATION;
 
-  const bindDocument = useCallback((tid: string, docId: string) => {
-    threadDocMapRef.current[tid] = docId;
-    setThreadDocs((m) => ({ ...m, [tid]: docId }));
+  const goTo = useCallback((id: string) => {
+    shown.current = id;
+    setThreadId(id);
   }, []);
 
-  const send = useCallback(
-    async (
-      text: string,
-      documentId?: string | null,
-      options?: { federatedSearch?: boolean; auditMode?: boolean; model?: string }
-    ) => {
-      const currentThreadId = threadIdRef.current;
-
-      if (documentId) {
-        bindDocument(currentThreadId, documentId);
-      }
-
-      const effectiveDocId = options?.federatedSearch
-        ? undefined
-        : (documentId || threadDocMapRef.current[currentThreadId]);
-
-      const userMsg: ChatMessageUI = {
-        id: crypto.randomUUID(),
-        role: "user",
-        content: text,
-        timestamp: Date.now(),
-      };
-
-      const aiMsgId = crypto.randomUUID();
-      const initialAiMsg: ChatMessageUI = {
-        id: aiMsgId,
-        role: "ai",
-        content: "",
-        provenance: [],
-        timestamp: Date.now(),
-      };
-
-      setMessages((prev) => [...prev, userMsg, initialAiMsg]);
-      setIsLoading(true);
-      setError(null);
-
-      await sendChatMessageStream(
-        {
-          message: text,
-          thread_id: currentThreadId,
-          document_id: effectiveDocId,
-          federated_search: options?.federatedSearch,
-          audit_mode: options?.auditMode,
-          model: options?.model,
-        },
-        (token) => {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === aiMsgId ? { ...msg, content: msg.content + token } : msg
-            )
-          );
-        },
-        (done) => {
-          // the checked answer replaces the streamed text: the verifier may have
-          // removed a sentence the evidence does not support
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === aiMsgId
-                ? {
-                    ...msg,
-                    content: done.answer || msg.content,
-                    marked: done.answerMarked,
-                    provenance: done.provenance,
-                    status: done.status,
-                    followUps: done.followUps,
-                    stage: undefined,
-                  }
-                : msg
-            )
-          );
-          setIsLoading(false);
-        },
-        (err) => {
-          // drop the half-written answer: an error is not an answer
-          setMessages((prev) => prev.filter((msg) => msg.id !== aiMsgId));
-          setError(err.message || "Streaming response failed");
-          setIsLoading(false);
-        },
-        (stage) => {
-          setMessages((prev) => prev.map((msg) => (msg.id === aiMsgId ? { ...msg, stage } : msg)));
-        }
-      );
+  const loadThread = useCallback(
+    (id: string) => {
+      goTo(id);
+      return open(id);
     },
-    [bindDocument]
+    [goTo, open],
   );
+  const newChat = useCallback(() => goTo(crypto.randomUUID()), [goTo]);
+  /** false once the person has moved on to another chat, for work that finishes later */
+  const isShown = useCallback((id: string) => shown.current === id, []);
 
-  const loadThread = useCallback(async (targetThreadId: string) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      threadIdRef.current = targetThreadId;
-      setThreadId(targetThreadId);
-      const res = await fetchHistory(targetThreadId);
-      if (res.document_id) {
-        bindDocument(targetThreadId, res.document_id);
-      }
-      // answers keep their citations and status (stored with the thread since UI Phase 0)
-      const uiMsgs: ChatMessageUI[] = res.messages.map((m) => ({
-        id: crypto.randomUUID(),
-        role: m.role === "human" || m.role === "user" ? "user" : "ai",
-        content: m.content,
-        timestamp: Date.now(),
-        provenance: m.provenance ?? undefined,
-        status: m.status ?? undefined,
-        marked: m.marked ?? undefined,
-      }));
-      setMessages(uiMsgs);
-      return res;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load thread history");
-      return null;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [bindDocument]);
-
-  const newChat = useCallback(() => {
-    const fresh = crypto.randomUUID();
-    threadIdRef.current = fresh;
-    setThreadId(fresh);
-    setMessages([]);
-    setError(null);
-  }, []);
-
-  /** A question answered here, without the server (for example: no document uploaded yet). */
-  const answerLocally = useCallback((question: string, answer: string, status = "no_document") => {
-    const now = Date.now();
-    setMessages((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), role: "user", content: question, timestamp: now },
-      { id: crypto.randomUUID(), role: "ai", content: answer, status, timestamp: now },
-    ]);
-  }, []);
-
-  return { messages, isLoading, error, threadId, activeDocId, send, loadThread, newChat, answerLocally };
+  return {
+    messages,
+    isLoading: busy,
+    error,
+    threadId,
+    activeDocId: documentId,
+    send: ask,
+    loadThread,
+    newChat,
+    isShown,
+    answerLocally: useCallback((question: string, answer: string) => answerIn(threadId, question, answer), [answerIn, threadId]),
+    clearError: useCallback(() => clearIn(threadId), [clearIn, threadId]),
+  };
 }

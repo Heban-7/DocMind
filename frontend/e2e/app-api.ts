@@ -8,11 +8,11 @@ import demo from "../src/app/demo/demo-answers.json" with { type: "json" };
  * public demo's first one.
  */
 export const API = "http://127.0.0.1:8000";
-const DOC = "11111111-1111-4111-8111-111111111111";
+export const DOC = "11111111-1111-4111-8111-111111111111";
 export const THREAD = "22222222-2222-4222-8222-222222222222";
 const FILE = "sample-annual-report.pdf";
 
-const report = {
+export const report = {
   document_id: DOC,
   file_name: FILE,
   page_count: 4,
@@ -28,7 +28,7 @@ const documents = [
   { ...report, document_id: "33333333-3333-4333-8333-333333333333", file_name: "bank-audited-statements-2024.pdf", page_count: 95 },
 ];
 
-const answer = demo.answers[0];
+export const answer = demo.answers[0];
 const provenance = answer.provenance.map((c) => ({ ...c, doc_id: DOC }));
 const model = (id: string, label: string, provider: string, available: boolean, price: number, right: number | null) => ({
   id,
@@ -60,13 +60,13 @@ const field = (name: string, label: string, value: unknown, printed: string, sta
   reasons,
   alternatives: status === "auto" ? [] : [42_340],
 });
-const fields = [
+export const fields = [
   field("entity_name", "Entity", "Abay Office Supplies PLC", "Abay Office Supplies PLC", "auto", 1),
   field("revenue", "Revenue", 412_650, "412,650", "auto", 2),
   field("net_income", "Profit for the year", 42_430, "42,430", "needs_review", 2, ["Two figures on the page could be this one."]),
   field("total_assets", "Total assets", 298_110, "298,110", "confirmed", 3),
 ];
-const schema = {
+export const schema = {
   name: "financial_statement_summary",
   label: "Financial statement summary",
   description: "Headline figures of an annual report.",
@@ -211,23 +211,34 @@ const REPLIES: [RegExp, unknown][] = [
   ],
 ];
 
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+
+/** Answers one request in a test's own route, registered after mockApi so it is asked first. */
+export function reply(route: Route, json: unknown, status = 200): Promise<void> {
+  return route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: CORS }) : route.fulfill({ status, headers: CORS, json });
+}
+
+/** The events of POST /chat/stream for one answer. */
+export function streamed(route: Route, text = answer.answer, marked: string | null = answer.marked): Promise<void> {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+  const events = [
+    { type: "stage", stage: "answer" },
+    { type: "token", token: text.slice(0, 40) },
+    { type: "done", answer: text, answer_marked: marked, provenance, status: answer.status, usage: answer.usage },
+  ];
+  return route.fulfill({ headers: CORS, contentType: "text/event-stream", body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") });
+}
+
 export async function mockApi(page: Page, options: { noReports?: boolean } = {}): Promise<void> {
   await page.route(`${API}/**`, async (route: Route) => {
-    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+    const headers = CORS;
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const { pathname } = new URL(route.request().url());
     if (options.noReports && /^\/(documents|threads)$/.test(pathname)) return route.fulfill({ headers, json: { documents: [], threads: [] } });
     if (/\/pdf$/.test(pathname)) return route.fulfill({ headers, contentType: "application/pdf", path: "public/demo/sample-annual-report.pdf" });
-    if (pathname === "/chat/stream") {
-      const events = [
-        { type: "stage", stage: "answer" },
-        { type: "token", token: answer.answer.slice(0, 40) },
-        { type: "done", answer: answer.answer, answer_marked: answer.marked, provenance, status: answer.status, usage: answer.usage },
-      ];
-      return route.fulfill({ headers, contentType: "text/event-stream", body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") });
-    }
-    const reply = REPLIES.find(([path]) => path.test(pathname));
-    return reply ? route.fulfill({ headers, json: reply[1] }) : route.fulfill({ status: 404, headers, json: { detail: `No mock for ${pathname}` } });
+    if (pathname === "/chat/stream") return streamed(route);
+    const known = REPLIES.find(([path]) => path.test(pathname));
+    return known ? route.fulfill({ headers, json: known[1] }) : route.fulfill({ status: 404, headers, json: { detail: `No mock for ${pathname}` } });
   });
 }
 

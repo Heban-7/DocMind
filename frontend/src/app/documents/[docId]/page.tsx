@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Suspense, use, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AppShell, { Card, ErrorNote } from "@/components/layout/AppShell";
 import { formatValue, ReviewActions, StatusChip } from "@/components/fields/FieldRow";
@@ -12,6 +12,7 @@ import {
   fetchFields,
   fetchLedger,
   fetchSchemas,
+  isPassing,
   requestFields,
 } from "@/lib/api";
 import { displayFileName, fieldBox } from "@/lib/boxes";
@@ -46,8 +47,24 @@ function DocumentView({ docId }: { docId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
+  // the report itself, asked again every two seconds while it is being read
+  const reading = !!doc && doc.status !== "indexed" && doc.status !== "failed";
   useEffect(() => {
-    fetchDocumentStatus(docId).then(setDoc).catch((e) => setError(e.message));
+    let live = true;
+    const ask = () =>
+      fetchDocumentStatus(docId)
+        .then((d) => live && setDoc(d))
+        // the server may be back at the next try: only a first failure is worth a message
+        .catch((e) => live && !reading && setError(e.message));
+    if (!reading) void ask();
+    const timer = reading ? setInterval(ask, 2000) : undefined;
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [docId, reading]);
+
+  useEffect(() => {
     fetchSchemas()
       .then((s) => {
         setSchemas(s);
@@ -57,15 +74,17 @@ function DocumentView({ docId }: { docId: string }) {
   }, [docId]);
 
   // the newest extraction of any schema first; then the chosen schema's
+  const newest = useRef(0);
   const load = useCallback(
-    async (name?: string) => {
+    async (name?: string, again = false) => {
+      const n = ++newest.current;
       try {
         const ex = await fetchFields(docId, name);
-        setExtraction(ex);
-        return ex;
+        // a slower answer for the schema chosen before must not replace this one
+        if (n === newest.current) setExtraction(ex);
       } catch (e) {
-        setError((e as Error).message);
-        return null;
+        // a repeated check may miss once: the next one is two seconds away
+        if (n === newest.current && !(again && isPassing(e))) setError((e as Error).message);
       }
     },
     [docId],
@@ -93,16 +112,16 @@ function DocumentView({ docId }: { docId: string }) {
   const running = extraction?.status === "queued" || extraction?.status === "running";
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => load(extraction?.schema), 2000);
+    const t = setInterval(() => load(extraction?.schema, true), 2000);
     return () => clearInterval(t);
   }, [running, load, extraction?.schema]);
 
   useEffect(() => {
-    if (tab !== "pages" || ledger) return;
+    if (tab !== "pages" || ledger || reading) return;
     fetchLedger(docId)
       .then(setLedger)
       .catch((e) => setError(e.message));
-  }, [tab, ledger, docId]);
+  }, [tab, ledger, reading, docId]);
 
   const field = useMemo(() => extraction?.fields.find((f) => f.field === selected) || null, [extraction, selected]);
 
@@ -132,11 +151,15 @@ function DocumentView({ docId }: { docId: string }) {
       close={wayBack(docId, search)}
       actions={
         <div className="flex items-center gap-2 text-small text-graphite">
-          {doc && <span>{doc.page_count} pages · {doc.status === "indexed" ? "ready" : doc.status}</span>}
+          {doc && (
+            <span role="status">
+              {doc.page_count} pages · {doc.status === "indexed" ? "ready" : reading ? `reading, ${doc.pages_done ?? 0} done` : "not read"}
+            </span>
+          )}
         </div>
       }
     >
-      <ErrorNote message={error} />
+      <ErrorNote message={error ?? (doc?.status === "failed" ? `This report could not be read: ${doc.error || "unknown error"} Upload it again to retry.` : null)} />
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-5">
         <Card className="h-[78vh] !p-0 overflow-hidden">
           <PdfPageViewer
@@ -207,7 +230,9 @@ function DocumentView({ docId }: { docId: string }) {
               {!loaded ? (
                 <p className="text-small text-graphite">Loading…</p>
               ) : !sameSchema ? (
-                <p className="text-small text-graphite">No fields read with this schema yet.</p>
+                <p className="text-small text-graphite">
+                  {reading ? "The report is still being read. Its fields can be read once every page is done." : "No fields read with this schema yet."}
+                </p>
               ) : extraction.status === "failed" ? (
                 <p role="alert" className="text-small text-query">Reading the fields failed: {extraction.error}</p>
               ) : running ? (
@@ -230,7 +255,7 @@ function DocumentView({ docId }: { docId: string }) {
           {tab === "pages" && (
             <Card>
               {!ledger ? (
-                <p className="text-small text-graphite">Loading…</p>
+                <p className="text-small text-graphite">{reading ? "The report is still being read. Its pages are listed here once it is done." : "Loading…"}</p>
               ) : (
                 <LedgerTable ledger={ledger} onOpen={setPage} />
               )}

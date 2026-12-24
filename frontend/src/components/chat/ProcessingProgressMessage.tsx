@@ -3,17 +3,11 @@
 import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import StatusTag from "@/components/ui/StatusTag";
+import type { ThreadUpload } from "@/context/UploadContext";
 import { displayFileName } from "@/lib/boxes";
 
 interface ProcessingProgressMessageProps {
-  fileName: string;
-  fileSizeMb?: string | null;
-  uploadState: "idle" | "uploading" | "processing" | "indexed" | "error";
-  /** real progress from the server (0-1) and a label such as "Reading page 4 of 20" */
-  progress?: number;
-  progressLabel?: string;
-  /** why it failed, in the server's words */
-  error?: string | null;
+  upload: ThreadUpload;
   onRetry?: () => void;
 }
 
@@ -23,22 +17,13 @@ const STEPS = ["Upload", "Wait for a reader", "Read every page", "Index for sear
  * The one place an upload shows its progress: a bar that follows the pages the
  * server has read, the step it is on, and on failure the reason and a retry.
  */
-export default function ProcessingProgressMessage({
-  fileName,
-  fileSizeMb,
-  uploadState,
-  progress,
-  progressLabel,
-  error,
-  onRetry,
-}: ProcessingProgressMessageProps) {
-  const done = progress ?? 0;
-  const failed = uploadState === "error";
-  const pct =
-    uploadState === "uploading" ? 5 : uploadState === "processing" ? Math.round(10 + 85 * done) : uploadState === "indexed" ? 100 : 0;
-  const step = uploadState === "uploading" ? 0 : uploadState === "indexed" ? 4 : done >= 1 ? 3 : done > 0 ? 2 : 1;
+export default function ProcessingProgressMessage({ upload, onRetry }: ProcessingProgressMessageProps) {
+  const { state, fileName, file, progress: done, label, searchable, error } = upload;
+  const failed = state === "error";
+  const pct = state === "uploading" ? 5 : state === "processing" ? Math.round(10 + 85 * done) : state === "indexed" ? 100 : 0;
+  const step = state === "uploading" ? 0 : state === "indexed" ? 4 : done >= 1 ? 3 : done > 0 ? 2 : 1;
   const name = displayFileName(fileName);
-  const now = failed ? `${name} could not be read.` : uploadState === "indexed" ? `${name} is ready.` : progressLabel || STEPS[Math.min(step, 3)];
+  const now = failed ? `${name} could not be read.` : state === "indexed" ? `${name} is ready.` : label;
 
   return (
     <section aria-label={`Reading ${name}`} className="panel mb-6 rounded-xl p-5 sm:p-6">
@@ -51,15 +36,15 @@ export default function ProcessingProgressMessage({
             {name}
           </h2>
           <p className="text-caption text-graphite">
-            {fileSizeMb ? `${fileSizeMb} MB, ` : ""}
-            {failed ? "Not read" : uploadState === "indexed" ? "Ready for questions" : progressLabel || "Starting"}
+            {file ? `${(file.size / (1024 * 1024)).toFixed(2)} MB, ` : ""}
+            {failed ? "Not read" : state === "indexed" ? "Ready for questions" : label}
           </p>
         </div>
         {failed ? (
           <StatusTag tone="query" icon="error">
             Failed
           </StatusTag>
-        ) : uploadState === "indexed" ? (
+        ) : state === "indexed" ? (
           <StatusTag tone="tick" icon="check_circle">
             Ready
           </StatusTag>
@@ -102,6 +87,11 @@ export default function ProcessingProgressMessage({
             );
           })}
         </ol>
+      )}
+      {state === "processing" && searchable && (
+        <p className="mt-3 text-small text-ink">
+          You can already ask about it. Until every page is read, figures in tables and scans may be missing from the answers.
+        </p>
       )}
     </section>
   );
