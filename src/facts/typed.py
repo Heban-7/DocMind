@@ -149,6 +149,23 @@ def _only_period(label: str) -> bool:
 _PERIOD_WORDS = re.compile(r"\b(?:FY|EFY|G\.?C|E\.?C|year|ended|ending|as at|june|july)\b", re.IGNORECASE)
 
 
+_MONTH_ONLY = re.compile(
+    r"^\W*(?:january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\W*$",
+    re.IGNORECASE,
+)
+
+
+def _period_keys(text: str) -> set[str]:
+    """The different periods a text names; the two notations of one fiscal year count once."""
+    keys: set[str] = set()
+    for m in PERIOD.finditer(text or ""):
+        key = normalize_period(m.group(0))
+        if key and not keys & {key, *same_year_keys(key)}:
+            keys.add(key)
+    return keys
+
+
 def _swallowed(text: str, n: Number) -> bool:
     """Is this an amount that ran into the label, not part of it ("Laptop, 14 inch, 16 GB RAM")?"""
     return bool(re.search(r",\d{3}|\d{4}", n.text)) or ("." in n.text and not _ALPHA.search(text[n.end :]))
@@ -202,10 +219,12 @@ def facts_from_table(
     if scale == 1.0 and not currency and previous is not None and table.continued_from:
         scale, currency = previous.scale, previous.currency
         table_percent = table_percent or previous.percent
-    title = _clean(caption) or (previous.title if previous is not None and table.continued_from else "")
-    label_col = _label_column(grid, n_header, table.n_cols)
     above = _clean(_text_above(page, table, 1))
     above = above if len(above) <= 200 else ""
+    if not caption and re.match(r"Table\s*\d", above, re.IGNORECASE):
+        caption = above  # a caption the engine took for a heading
+    title = _clean(caption) or (previous.title if previous is not None and table.continued_from else "")
+    label_col = _label_column(grid, n_header, table.n_cols)
 
     facts: list[FactRecord] = []
     group = ""
@@ -257,7 +276,9 @@ def facts_from_table(
             period = find_period(col_label) or find_period(label) or find_period(title)
             metric = label or group or col_label or "value"
             table_title = title
-            if _only_period(label) and _ALPHA.search(col_label):
+            if _MONTH_ONLY.match(label) and not find_period(col_label):
+                period = ""  # "August" in a table titled "June EFY2017": the title's month is not this row's
+            if _only_period(label) and len(_period_keys(label)) == 1 and _ALPHA.search(col_label):
                 # periods down the side: what is measured stands at the head of the column,
                 # and what the table is about often only in the line above it
                 metric, period = col_label, find_period(label)
@@ -408,4 +429,12 @@ def facts_from_model(model: DocumentModel, *, doc_id: str, document_name: str = 
                 )
                 if block.type not in (BlockType.HEADING, BlockType.TITLE) and _ALPHA.search(block.text):
                     previous_text = block.text[-200:]
-    return [f.model_copy(update={"period_key": normalize_period(f.period or f.column_label)}) for f in out]
+    return [f.model_copy(update={"period_key": _period_key(f)}) for f in out]
+
+
+def _period_key(f: FactRecord) -> str:
+    """The one period a figure is for; none for a span ("June EFY2016 - June EFY2017") or two side by side."""
+    heads = f.row_label if f.source == "table" and f.period and f.period in f.row_label and f.period not in f.column_label else ""
+    if len(_period_keys(heads)) > 1 and _only_period(heads):
+        return ""
+    return normalize_period(f.period or f.column_label)

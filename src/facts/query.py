@@ -184,8 +184,7 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
     if spec.periods:
         pool = [(s, f) for s, f in pool if any(period_matches(f, p) for p in spec.periods)]
         pool.sort(key=lambda t: (
-            -t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -word_similarity(t[1].metric, spec.metric),
-            -t[1].confidence, t[1].page_number,
+            -t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -t[1].confidence, t[1].page_number,
         ))
     if spec.op in COLUMN_OPS and pool:
         best = pool[0][1]

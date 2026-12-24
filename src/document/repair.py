@@ -121,13 +121,13 @@ def recover_labels(table: Table, blocks: list[Block], tl: TextLayerPage | None) 
 _TABLE_TITLE = re.compile(r"^\s*(?:Table|ሰንጠረዥ)\s*\d", re.IGNORECASE)
 
 
-def attach_captions(tables: list[Table], blocks: list[Block]) -> list[Table]:
+def attach_captions(tables: list[Table], blocks: list[Block]) -> tuple[list[Table], list[Block]]:
     """Give a table the caption printed right above it, when the engine did not link the two.
 
     "Industry's performance" is what tells its premium from the company's own.
     """
     used = {" ".join(t.caption.split()) for t in tables if t.caption}
-    out = []
+    out, blocks = [], list(blocks)
     for t in tables:
         if t.caption or t.bbox is None:
             out.append(t)
@@ -135,15 +135,16 @@ def attach_captions(tables: list[Table], blocks: list[Block]) -> list[Table]:
         near = [
             b for b in blocks
             if b.bbox is not None and b.text.strip() and len(b.text) <= 250 and " ".join(b.text.split()) not in used
-            and (b.type is BlockType.CAPTION or (b.type in (BlockType.TEXT, BlockType.HEADING) and _TABLE_TITLE.match(b.text)))
+            and (b.type is BlockType.CAPTION or (b.type is BlockType.TEXT and _TABLE_TITLE.match(b.text)))
             and -4 <= t.bbox.top - b.bbox.bottom <= 40 and b.bbox.x0 < t.bbox.x1 and b.bbox.x1 > t.bbox.x0
         ]
         if near:
             best = min(near, key=lambda b: t.bbox.top - b.bbox.bottom)
             used.add(" ".join(best.text.split()))
             t = t.model_copy(update={"caption": best.text.strip()})
+            blocks[blocks.index(best)] = best.model_copy(update={"type": BlockType.CAPTION})  # printed once
         out.append(t)
-    return out
+    return out, blocks
 
 
 def split_run_together(table: Table, tl: TextLayerPage | None) -> Table:
@@ -260,22 +261,35 @@ def _misprinted(text: str, style: tuple[bool, bool]) -> bool:
 
 
 def _column_style(table: Table, col: int, n_head: int) -> tuple[bool, bool]:
-    figures = [c.text for c in table.cells if c.col == col and c.row >= n_head and _is_figure(c.text)]
+    texts = [_tidy(c.text) or c.text for c in table.cells if c.col == col and c.row >= n_head]
+    figures = [t for t in texts if _is_figure(t)]
     big = [t for t in figures if len(re.sub(r"\D", "", t.split(".")[0])) >= 4]
     grouped = sum(1 for t in big if re.search(r"\d,\d{3}", t))
     long = sum(1 for t in figures if len(re.sub(r"\D", "", t)) >= 7)
     return grouped >= 3 and grouped >= 0.6 * len(big), long >= 5 and long >= 0.8 * len(figures)
 
 
+def _specks_off(text: str) -> str:
+    """Without the marks a scan leaves beside a figure: "| 9,949 |", "_33,085"."""
+    return re.sub(r"^[^\w(+\-–—]+|^_+|[^\w)%]+$|_+$", "", text.strip())
+
+
 def _tidy(text: str) -> str | None:
     """The figure when only its separators were misread: "2,578, 186,630", "(5.083,478,749)"."""
-    t = re.sub(r"(?<=\d)([.,])\s+(?=\d{3}(?!\d))", r"\1", text.strip())
+    t = _specks_off(text)
+    t = re.sub(r"(?<=\d)([.,:;])\s+(?=\d{3}(?!\d))", r"\1", t)
+    if re.fullmatch(r"\(?-?\d{1,3}(?:[.,:;]\d{3})+\)?", t) and re.search(r"[:;]", t):
+        t = re.sub(r"[.:;]", ",", t)  # "7:127,568"
     if "." in t and _POINT_FOR_COMMA.match(t):
         t = t.replace(".", ",")
-    return t if t != text.strip() and _is_figure(t) else None
+    # without groups of three to vouch for it ("| 3561", "51."), the cell is read again instead
+    return t if t != text.strip() and _is_figure(t) and re.search(r"\d,\d{3}", t) else None
 
 
 def _long_figure(text: str) -> bool:
+    """Does the debris hold an amount printed in full ("11,527,708 $$ 1,527,708 |")? No debris looks like that."""
+    if re.search(r"(?<![\d,.])\d{1,3}(?:,\d{3}){2,}(?![\d,])", text):
+        return True
     found = [n for n in find_numbers(text) if not looks_like_year(n)]
     return len(found) == 1 and len(re.sub(r"\D", "", found[0].text)) >= 4
 
@@ -291,6 +305,7 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
     """Read the doubtful figures of a scanned page again, one cell at a time."""
     targets: list[tuple[int, int, BBox]] = []  # table, cell, where to look
     fixes: dict[tuple[int, int], str] = {}
+    misprints: set[tuple[int, int]] = set()
     for ti, table in enumerate(page_tables):
         columns = _figure_columns(table)
         if not columns:
@@ -318,8 +333,11 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
             if tidy := _tidy(c.text):
                 fixes[ti, ci] = tidy
                 continue
-            if c.bbox is None or not (_doubtful(c.text) or _misprinted(c.text, styles[c.col])):
+            wrong = _misprinted(_specks_off(c.text), styles[c.col])
+            if c.bbox is None or not (_doubtful(c.text) or wrong):
                 continue
+            if wrong:
+                misprints.add((ti, ci))
             # The engine's box may hold only part of the figure: look as far as the next cells
             # and the next columns begin.
             x0, x1 = spans.get(c.col, (c.bbox.x0, c.bbox.x1))
@@ -351,7 +369,7 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
             if _has_words(c.text):
                 continue
             lost += 1
-            if not _long_figure(c.text) or _is_figure(c.text):
+            if not _long_figure(c.text) or (ti, ci) in misprints:
                 out[ti].cells[ci] = c.model_copy(update={"text": UNREADABLE})
     return out, {"figures_read_again": found, "figures_unreadable": lost}
 

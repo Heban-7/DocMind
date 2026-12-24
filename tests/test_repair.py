@@ -90,7 +90,7 @@ def test_debris_in_a_column_of_figures_is_read_again_or_marked():
     page = _scan(["Particulars", "2013/14", "2014/15"], [
         ["Demand deposit", "103,051.62", "i"],
         ["Savings deposit", "81,329.20", "ጂመ9ፎከ ."],
-        ["Fixed time deposit", "9,671.04", "££ 13,526.92"],
+        ["Fixed time deposit", "9,671.04", "mm 13,526.92"],
         ["Other", "-", "12.5"],
         ["Total deposit", "194,051.90", "242,497.03"],
     ])
@@ -101,7 +101,7 @@ def test_debris_in_a_column_of_figures_is_read_again_or_marked():
         return ["120,182.52", None, None]
 
     tables, looked = second_look(page.tables, read)
-    assert [row[2] for row in tables[0].grid()][1:] == ["120,182.52", UNREADABLE, "££ 13,526.92", "12.5", "242,497.03"]
+    assert [row[2] for row in tables[0].grid()][1:] == ["120,182.52", UNREADABLE, "mm 13,526.92", "12.5", "242,497.03"]
     assert [row[1] for row in tables[0].grid()] == [row[1] for row in page.tables[0].grid()]
     assert len(asked) == 3 and looked == {"figures_read_again": 1, "figures_unreadable": 2}
 
@@ -138,6 +138,16 @@ def test_a_space_after_the_comma_is_closed_without_reading_again():
     page = _scan(["", "2015"], [["Deposits", "2,578, 186,630"], ["Loans", "10,539, 959,203"], ["Total", "13,118,145,833"]])
     tables, _ = second_look(page.tables, lambda boxes: pytest.fail("nothing to look at"))
     assert [r[1] for r in tables[0].grid()][1:3] == ["2,578,186,630", "10,539,959,203"]
+
+
+def test_specks_and_misread_separators_are_cleaned_and_full_amounts_kept():
+    page = _scan(["", "2021"], [
+        ["Cash", "_33,085.405"], ["Loans", "7:127,568"], ["Other", "5;738,040"], ["Equity", "11,527,708 $$ 1,527,708 |"],
+        ["Tax", "51."], ["Fees", "| 3561"], ["Total", "46,021,291"]])
+    tables, looked = second_look(page.tables, lambda boxes: [None] * len(boxes))
+    assert [r[1] for r in tables[0].grid()][1:] == [
+        "33,085,405", "7,127,568", "5,738,040", "11,527,708 $$ 1,527,708 |", UNREADABLE, UNREADABLE, "46,021,291"]
+    assert looked["figures_unreadable"] == 3
 
 
 def test_a_figure_without_its_commas_is_read_again():
@@ -216,7 +226,8 @@ def test_a_caption_right_above_a_table_becomes_its_own():
         Block(block_id="p1-b1", type=BlockType.TEXT, text="Table 5: Risks", bbox=BBox(x0=68, top=80, x1=269, bottom=90)),
         Block(block_id="p1-b2", type=BlockType.TEXT, text="The industry grew.", bbox=BBox(x0=68, top=585, x1=269, bottom=595)),
     ]
-    out = attach_captions([table(0, 100), table(1, 418), table(2, 600)], blocks)
+    out, blocks = attach_captions([table(0, 100), table(1, 418), table(2, 600)], blocks)
+    assert blocks[1].type is BlockType.CAPTION  # so that it is printed once, above its table
     assert [t.caption for t in out] == ["Table 5: Risks", "Table 6: Industry's performance", ""]
 
 

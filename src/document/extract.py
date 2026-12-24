@@ -487,7 +487,7 @@ def extract_document(
             if not any(b.text.strip() for b in blocks) and not tables:
                 flags.append("no text could be extracted from this page")
 
-        tables = attach_captions(tables, blocks)
+        tables, blocks = attach_captions(tables, blocks)
         body = "".join(
             b.text for b in blocks if b.type not in (BlockType.FIGURE, BlockType.TABLE, BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER)
         ) + "".join(c.text for t in tables for c in t.cells)

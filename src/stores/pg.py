@@ -420,7 +420,7 @@ class PgFactStore(_TenantBound):
             params["limit"] = spec.limit
             ranked = conn.execute(
                 f"WITH c AS ({candidates}) SELECT * FROM c {where}"
-                f" ORDER BY ws DESC, {asked_first}word_similarity(lower(metric), %(m)s) DESC, confidence DESC, page_number LIMIT %(limit)s",
+                f" ORDER BY ws DESC, {asked_first}confidence DESC, page_number LIMIT %(limit)s",
                 params,
             ).fetchall()
             facts = [_fact_from_row(r) for r in ranked]

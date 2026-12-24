@@ -317,3 +317,18 @@ def test_a_currency_in_the_question_also_finds_figures_printed_without_one():
     q = FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"], unit="ETB")
     assert [c.value for c in _segment_store().run_query(q, doc_id="d").computed] == [652_435_242]
     assert not _segment_store().run_query(q.model_copy(update={"unit": "%"}), doc_id="d").computed
+
+
+def test_a_span_of_months_and_a_bare_month_have_no_period_of_their_own():
+    facts = _table_facts([
+        ["", "General", "Food"],
+        ["June EFY2016", "19.9", "22.7"],
+        ["June EFY2016 - June EFY2017", "16.0", "15.1"],
+        ["August", "13.6", "12.8"],
+    ], "Table 2: Inflation rate (%), June EFY2017")
+    keys = {f.row_label: f.period_key for f in facts}
+    assert keys == {"June EFY2016": "june 2016", "June EFY2016 - June EFY2017": "", "August": ""}
+    store = MemoryFactStore()
+    store.replace_doc_facts("d", facts)
+    looked = store.run_query(FactQuery(op="lookup", metric="general inflation", periods=["June EFY2016"]), doc_id="d")
+    assert looked.facts[0].value == 19.9
