@@ -200,8 +200,9 @@ def test_an_unreadable_cell_is_said_not_replaced_by_its_neighbour():
     q = "How much were the deposits by type in 2014/15?"
     answer = "- Demand Deposit: ETB 103,051.62 million [E1]\n- Savings Deposit: ETB 108,787.58 million [E1]"
     fixed = right_columns(q, answer, [scan])
-    assert fixed == "- Demand Deposit: (this figure could not be read on the page) [E1]\n- Savings Deposit: ETB 108,787.58 million [E1]"
+    assert fixed == "- Demand Deposit: not readable on the scan [E1]\n- Savings Deposit: ETB 108,787.58 million [E1]"
     assert any("[unreadable]" in n for n in year_notes(q, [scan]))
+    assert right_columns(q, "- Demand Deposit: [unreadable]", [scan]) == "- Demand Deposit: not readable on the scan"
 
 
 def test_a_refusal_that_names_the_figure_before_quoting_it():
@@ -225,6 +226,14 @@ def test_a_change_in_percentage_points_is_recomputed():
     assert "7.5 percentage points" in v.answer and v.sentences[0].derived_numbers == ["7.5"]
     v = verify_answer(text.replace("7.5", "8.5") + " This reflects better harvests across the country [E1].", ev, question=q)
     assert "8.5" not in v.answer and "19.6%" in v.answer and "12.1%" in v.answer  # only the wrong clause goes
+
+
+def test_a_change_may_stand_in_the_next_sentence():
+    ev = ["Food | September- EFY 2017 = 19.6%", "Food | September- EFY 2018 = 12.1%"]
+    text = "Food inflation went from 19.6% [E1] to 12.1% [E2]. This is a decrease of 7.5 percentage points."
+    v = verify_answer(text, ev)
+    assert "7.5 percentage points [E1][E2]" in v.answer and v.removed == 0
+    assert "8.5" not in verify_answer(text.replace("7.5", "8.5"), ev).answer
 
 
 def test_an_answer_left_without_the_asked_figure_is_not_an_answer():

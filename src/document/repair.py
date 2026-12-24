@@ -118,6 +118,34 @@ def recover_labels(table: Table, blocks: list[Block], tl: TextLayerPage | None) 
     return mended, kept
 
 
+_TABLE_TITLE = re.compile(r"^\s*(?:Table|ሰንጠረዥ)\s*\d", re.IGNORECASE)
+
+
+def attach_captions(tables: list[Table], blocks: list[Block]) -> list[Table]:
+    """Give a table the caption printed right above it, when the engine did not link the two.
+
+    "Industry's performance" is what tells its premium from the company's own.
+    """
+    used = {" ".join(t.caption.split()) for t in tables if t.caption}
+    out = []
+    for t in tables:
+        if t.caption or t.bbox is None:
+            out.append(t)
+            continue
+        near = [
+            b for b in blocks
+            if b.bbox is not None and b.text.strip() and len(b.text) <= 250 and " ".join(b.text.split()) not in used
+            and (b.type is BlockType.CAPTION or (b.type in (BlockType.TEXT, BlockType.HEADING) and _TABLE_TITLE.match(b.text)))
+            and -4 <= t.bbox.top - b.bbox.bottom <= 40 and b.bbox.x0 < t.bbox.x1 and b.bbox.x1 > t.bbox.x0
+        ]
+        if near:
+            best = min(near, key=lambda b: t.bbox.top - b.bbox.bottom)
+            used.add(" ".join(best.text.split()))
+            t = t.model_copy(update={"caption": best.text.strip()})
+        out.append(t)
+    return out
+
+
 def split_run_together(table: Table, tl: TextLayerPage | None) -> Table:
     """Figures the engine left in the wrong cell go to the empty one of the column they stand in.
 

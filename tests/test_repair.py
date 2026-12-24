@@ -9,6 +9,7 @@ import pytest
 from src.document.model import BBox, Block, BlockType, DocumentModel, Page, PageQuality, Table, TableCell
 from src.document.repair import (
     UNREADABLE,
+    attach_captions,
     drop_false_minus,
     figure_reader,
     recover_labels,
@@ -204,6 +205,19 @@ def test_two_figures_around_a_cell_that_has_its_own():
     table, tl = _statement(normal + [
         {0: [("Total", 60)], 1: [("46,021,291", 200), ("49,728,302", 400)], 2: [("3,707,011", 300)]}])
     assert split_run_together(table, tl).grid()[3] == ["Total", "46,021,291", "3,707,011", "49,728,302"]
+
+
+def test_a_caption_right_above_a_table_becomes_its_own():
+    def table(i, top):
+        return Table(table_id=f"p1-t{i}", n_rows=1, n_cols=1, cells=[], bbox=BBox(x0=60, top=top, x1=500, bottom=top + 100))
+
+    blocks = [
+        Block(block_id="p1-b0", type=BlockType.CAPTION, text="Table 6: Industry's performance", bbox=BBox(x0=68, top=395, x1=269, bottom=405)),
+        Block(block_id="p1-b1", type=BlockType.TEXT, text="Table 5: Risks", bbox=BBox(x0=68, top=80, x1=269, bottom=90)),
+        Block(block_id="p1-b2", type=BlockType.TEXT, text="The industry grew.", bbox=BBox(x0=68, top=585, x1=269, bottom=595)),
+    ]
+    out = attach_captions([table(0, 100), table(1, 418), table(2, 600)], blocks)
+    assert [t.caption for t in out] == ["Table 5: Risks", "Table 6: Industry's performance", ""]
 
 
 def test_an_invented_minus_goes_when_the_amount_stands_without_it_elsewhere():

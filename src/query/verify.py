@@ -41,6 +41,7 @@ _LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
 _ABBREVIATIONS = ("e.c.", "no.", "co.", "ltd.", "inc.", "mr.", "ms.", "dr.", "vs.", "e.g.", "i.e.", "p.", "pp.", "s.c.", "plc.", "etc.")
 _SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\"“(\[]?[A-Zሀ-፿0-9*])|\n+")
 NOT_FOUND = "Not found in the document"
+NOT_READABLE = "not readable on the scan"  # what an answer says for a cell marked [unreadable]
 
 _QUESTION_STOP = set(
     """according what which who whom whose when where why how is are was were the a an of in on for to from by and or
@@ -413,6 +414,7 @@ def right_columns(question: str, answer: str, evidence: list[str]) -> str:
     not be read, the answer says so instead.
     """
     rows = [r for t in evidence for r in _table_rows(t)]
+    answer = (answer or "").replace(UNREADABLE, NOT_READABLE)
     if not rows:
         return answer
     from src.query.question import without_source
@@ -468,7 +470,7 @@ def _asked_cell(n: Number, asked: str, rows: list[_Row], evidence: list[str]) ->
 def _as_stated(n: Number, wrong: str, right: str) -> str:
     """The asked cell's figure, written the way the answer wrote the wrong one ("ETB 232.6 million")."""
     if right == UNREADABLE:
-        return "(this figure could not be read on the page)"
+        return NOT_READABLE
     a, b = parse_cell(wrong), parse_cell(right)
     printed = re.search(r"\d[\d,]*(?:\.\d+)?", n.text)
     if abs(abs(n.value) - abs(a.value)) <= 1e-9 * max(1.0, abs(a.value)) or not a.value or printed is None:
@@ -506,6 +508,8 @@ def verify_answer(
     held: list[dict[int, list[str]]] = []  # per sentence: evidence number -> its figures
     refusal = (answer or "").strip().lower().startswith(NOT_FOUND.lower())
 
+    before: list[Number] = []  # the figures of the sentence before, and what it cites
+    cited_before: list[int] = []
     for sentence in split_sentences(answer):
         if (shorter := _without_unsupported_clause(sentence, numbers, asked)) != sentence:
             answer = answer.replace(sentence, shorter, 1)
@@ -545,12 +549,16 @@ def verify_answer(
                 # a change the sentence derives from two figures it states: recompute it
                 if derived_change(n, found):
                     check.derived_numbers.append(n.text)
+                elif not found and derived_change(n, before):  # "This is a decrease of 7.5 percentage points."
+                    check.derived_numbers.append(n.text)
+                    supporting += valid or cited_before
                 elif asked.holds(n):
                     check.quoted_numbers.append(n.text)
                 else:
                     check.unsupported_numbers.append(n.text)
             check.final_cites = list(dict.fromkeys(supporting))
             check.status = "unsupported" if check.unsupported_numbers else "supported"
+            before, cited_before = found or before, check.final_cites
         elif valid:
             check.final_cites = list(dict.fromkeys(valid))
             check.status = "supported"
