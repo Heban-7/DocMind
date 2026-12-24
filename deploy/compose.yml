@@ -70,7 +70,7 @@ services:
     command: ["python", "-m", "src.jobs.worker"]
     # a report that needs too much memory stops the worker (which starts again
     # and gives up on that report), never the whole server
-    mem_limit: ${DOCMIND_WORKER_MEMORY:-7g}
+    mem_limit: ${DOCMIND_WORKER_MEMORY:-5g}
     stop_grace_period: 30s
 
   caddy:
