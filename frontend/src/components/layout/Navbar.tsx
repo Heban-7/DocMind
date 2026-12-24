@@ -21,9 +21,11 @@ const LINKS = [
 ];
 
 /**
- * The header of the public pages. On the landing page it sits on the night
- * hero; elsewhere on a white bar. "Chat" and "Open DocMind" go straight to the
- * app (through sign-in when needed).
+ * The header of the public pages. On the homepage it lies on the sky, scrolls
+ * away with the first screen and takes the page's own colours (`dawn`), which
+ * are the same in both themes, so the theme switch is not shown there;
+ * elsewhere it is a white bar that stays. "Chat" and "Open DocMind" go straight
+ * to the app (through sign-in when needed).
  */
 export default function Navbar() {
   const pathname = usePathname();
@@ -31,7 +33,7 @@ export default function Navbar() {
   const { theme, toggle } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const night = pathname === "/";
+  const home = pathname === "/";
 
   const openApp = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -40,16 +42,17 @@ export default function Navbar() {
   };
 
   const themeLabel = theme === "light" ? "Switch to dark theme" : "Switch to light theme";
-  const text = night ? "text-on-night" : "text-ink";
-  const hover = night ? "hover:bg-night-raised" : "hover:bg-well";
+  const hover = home ? "hover:bg-night-raised" : "hover:bg-well";
 
   return (
-    <header className={`fixed top-0 z-50 w-full border-b ${night ? "night border-night-rule" : "border-rule bg-sheet/95 backdrop-blur"}`}>
-      <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-2 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-10">
+    <header className={`top-0 z-50 w-full ${home ? "absolute" : "fixed border-b border-rule bg-sheet/95 backdrop-blur"}`}>
+      <div
+        className={`mx-auto flex items-center justify-between gap-2 ${home ? "h-20 px-(--gutter)" : "h-16 max-w-page px-4 sm:px-6"}`}
+      >
+        <div className={`flex min-w-0 items-center gap-10 ${home ? "flex-1 justify-between" : ""}`}>
           <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md">
             <Image alt="" className="h-8 w-8 rounded-md object-cover" src="/logo.jpg" width={32} height={32} />
-            <span className={`font-display text-title font-bold ${text}`}>DocMind</span>
+            <span className="font-display text-title font-bold text-ink">DocMind</span>
           </Link>
 
           <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
@@ -63,10 +66,10 @@ export default function Navbar() {
                   aria-current={current ? "page" : undefined}
                   className={`inline-flex h-9 items-center rounded-full px-3 text-small font-bold transition-colors ${
                     current
-                      ? night
-                        ? "bg-night-raised text-on-night"
+                      ? home
+                        ? "bg-night-raised text-ink"
                         : "bg-brand-wash text-brand"
-                      : `${night ? "text-on-night-muted hover:text-on-night" : "text-graphite hover:text-ink"} ${hover}`
+                      : `${home ? "text-on-night-muted" : "text-graphite"} hover:text-ink ${hover}`
                   }`}
                 >
                   {link.label}
@@ -77,13 +80,13 @@ export default function Navbar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {pathname !== "/about" && pathname !== "/contact" && (
+          {!home && pathname !== "/about" && pathname !== "/contact" && (
             <button
               type="button"
               onClick={toggle}
               aria-label={themeLabel}
               title={themeLabel}
-              className={`flex h-10 w-10 items-center justify-center rounded-full ${text} ${hover}`}
+              className={`flex h-10 w-10 items-center justify-center rounded-full text-ink ${hover}`}
             >
               <Icon name={theme === "light" ? "dark_mode" : "light_mode"} />
             </button>
@@ -92,7 +95,7 @@ export default function Navbar() {
           {isAuthenticated && user ? (
             <AccountMenu />
           ) : (
-            <Link href="/login" className={`hidden min-h-10 items-center rounded-full px-3 text-small font-bold sm:inline-flex ${text} ${hover}`}>
+            <Link href="/login" className={`hidden min-h-10 items-center rounded-full px-3 text-small font-bold sm:inline-flex text-ink ${hover}`}>
               Sign in
             </Link>
           )}
@@ -110,14 +113,14 @@ export default function Navbar() {
             onClick={() => setMenuOpen(true)}
             aria-label="Open the menu"
             aria-expanded={menuOpen}
-            className={`flex h-10 w-10 items-center justify-center rounded-full lg:hidden ${text} ${hover}`}
+            className={`flex h-10 w-10 items-center justify-center rounded-full lg:hidden text-ink ${hover}`}
           >
             <Icon name="menu" size={22} />
           </button>
         </div>
       </div>
 
-      <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" hideTitle variant="drawer" className="flex flex-col gap-1 p-4">
+      <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" hideTitle variant="drawer" className={`flex flex-col gap-1 p-4 ${home ? "dawn" : ""}`}>
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display font-bold text-ink">DocMind</span>
           <button

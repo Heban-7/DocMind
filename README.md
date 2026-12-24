@@ -14,7 +14,7 @@
 
 ---
 
-![DocMind Architecture Hero](frontend/public/DocMind%20Homepage.png)
+![The DocMind homepage: a question box under the words "Hand over the report. Ask what you want to know."](frontend/src/app/opengraph-image.jpg)
 
 </div>
 

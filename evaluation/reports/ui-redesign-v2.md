@@ -56,7 +56,7 @@ Both are in `.env.example`.
 | `tsc`, `eslint`, `lint:tokens`, `next build` | pass |
 | By hand | landing, about, benchmarks, contact, sign-in, demo at 1440 and 390 px, light and dark; the chat, model picker, account menu and fields screen in the app; a test message sent through the form and read back |
 
-## The document tiles
+## The document tiles (gone since `ui-homepage-v3.md`, which replaced the landing page)
 
 They are drawn in CSS. To use generated illustrations instead, save four
 4:3 images as `frontend/public/landing/doc-<kind>.webp` (annual, statement,

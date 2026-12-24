@@ -187,6 +187,40 @@
   color: var(--color-on-night);
 }
 
+/* ── The homepage: dark blue and gold in both themes. Blue is what comes in
+   (questions, loose pages), gold is what comes out (figures, answers) and
+   whatever you can press. The rest of its look is in
+   components/landing/Landing.module.css. */
+.dawn {
+  --color-paper: #07143c;
+  --color-sheet: #0c2263;
+  --color-well: #15368f;
+  --color-ink: #fff6e0; /* 16:1 on paper */
+  --color-on-ink: #050f30;
+  --color-graphite: #b9caf5; /* 10:1 on paper */
+  --color-line: #5f86e0;
+  --color-rule: #2f56b8;
+  --color-brand: #f5c04e; /* 11:1 on paper; dark text on it */
+  --color-brand-strong: #ffe7ae;
+  --color-brand-wash: #102b74;
+  --color-on-brand: #050f30;
+  --color-night: #07143c;
+  --color-night-raised: rgb(127 166 255 / 0.2);
+  --color-night-rule: #2f56b8;
+  --color-on-night: #fff6e0;
+  --color-on-night-muted: #d3defb;
+  --color-night-brand: #ffe7ae;
+  --color-query: #ffb4a8;
+  --color-query-wash: #4a1f3a;
+  --focus-ring: #ffe7ae;
+  color-scheme: dark;
+}
+/* the ground that shows when the page is pulled past its top or bottom */
+html:has(.dawn),
+html:has(.dawn) body {
+  background: #07143c;
+}
+
 /* A document page stays white paper in both themes, so the evidence drawn on
    it keeps its light-theme colours (the dark highlighter would vanish on white). */
 .document-page {

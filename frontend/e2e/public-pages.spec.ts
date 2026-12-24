@@ -66,11 +66,102 @@ for (const size of [WIDTHS[0], WIDTHS[2]]) {
   }
 }
 
-test("landing marks switch the page shown", async ({ page }) => {
+// Asking on the homepage turns the first screen into the conversation, and
+// the scene below it shows its captions one at a time: check those states too.
+for (const size of [WIDTHS[0], WIDTHS[2]]) {
+  test(`homepage conversation at ${size.width} px`, async ({ page }) => {
+    await open(page, "/", "light", size);
+    await page.getByRole("button", { name: "How much did revenue grow?" }).click();
+
+    const conversation = page.getByRole("group", { name: "Conversation" });
+    await expect(conversation.getByText("Every figure matches its page")).toBeVisible();
+    await expect(conversation.getByRole("button", { name: "Evidence 1, page 1" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-hit]")).toHaveText(["Revenue (ETB thousands)", "412,650"]);
+
+    await conversation.getByRole("button", { name: "Evidence 2, page 2" }).click();
+    await expect(page.locator("[data-hit]")).toHaveText(["Revenue", "351,980"]);
+    const cell = page.locator("[data-hit]", { hasText: "351,980" });
+    await expect(cell).toBeInViewport();
+    // on a wide screen a line runs from the mark to the cell, ending at its corner
+    const end = page.locator("circle");
+    if (size.width > 860) {
+      await expect
+        .poll(async () => {
+          const [dot, box] = [await end.boundingBox(), await cell.boundingBox()];
+          return dot && box ? Math.round(Math.hypot(dot.x + dot.width / 2 - box.x - box.width, dot.y + dot.height / 2 - box.y - box.height)) : null;
+        })
+        .toBeLessThanOrEqual(3);
+    } else {
+      await expect(end).toBeHidden();
+    }
+    await page.screenshot({ path: `${SHOTS}/landing-conversation-${size.width}.png` });
+    expect(await violations(page)).toEqual([]);
+
+    await conversation.getByRole("button", { name: "Start over" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test(`homepage refinery at ${size.width} px`, async ({ page }) => {
+    await open(page, "/", "light", size);
+    const scrollThrough = (share: number) =>
+      page.evaluate((at) => {
+        const ride = document.getElementById("refinery")!;
+        window.scrollTo(0, ride.offsetTop + at * (ride.offsetHeight - window.innerHeight));
+      }, share);
+
+    for (const [share, caption] of [
+      [0.3, "It goes through the refinery."],
+      [0.55, "Pages arrive as they are."],
+      [0.76, "Every page goes through."],
+      [0.98, "Figures come out in order."],
+    ] as const) {
+      await scrollThrough(share);
+      await expect(page.getByRole("heading", { name: caption })).toBeVisible();
+      await page.screenshot({ path: `${SHOTS}/landing-refinery-${share * 100}-${size.width}.png` });
+      expect(await violations(page)).toEqual([]);
+    }
+
+    await scrollThrough(0.3);
+    await page.getByRole("button", { name: "Feed it a page" }).click();
+    await expect(page.getByText("Revenue 2025, page 1, matched")).toBeVisible();
+  });
+}
+
+test("homepage sends a question it has no answer to towards an account", async ({ page }) => {
   await open(page, "/", "light", WIDTHS[2]);
-  const figure = page.locator("figure").first();
-  await expect(figure.getByText("Evidence 1, page 1 of 4")).toBeVisible();
-  await figure.getByRole("button", { name: /^Evidence 2, page 2/ }).click();
-  await expect(figure.getByText("Evidence 2, page 2 of 4")).toBeVisible();
-  await expect(figure.getByRole("button", { name: /^Evidence 2, page 2/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Your question").fill("What will the weather be?");
+  await page.getByLabel("Your question").press("Enter");
+  const conversation = page.getByRole("group", { name: "Conversation" });
+  await expect(conversation.getByText("4 saved answers")).toBeVisible();
+  await expect(conversation.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/login?mode=register");
+});
+
+// With motion on, the counting number and the swapping card texts must not push
+// anything around, and a page that scrolls under a still mouse must not count
+// as pointing at a bar.
+test("homepage results stay still while they scroll past the mouse", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  const bars = page.getByRole("button", { name: /% right$/ });
+  await expect(bars).toHaveCount(6);
+  await bars.first().evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top - 1000, behavior: "instant" }));
+  await page.mouse.move(1000, 420);
+  await page.evaluate(() => {
+    const panel = document.querySelector("[data-edge]")!;
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    const look = () => {
+      const r = panel.getBoundingClientRect();
+      seen.add([r.left, r.top + window.scrollY, r.width, r.height, document.body.scrollHeight].map(Math.round).join(" "));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (let i = 0; i < 24; i++) {
+    await page.mouse.wheel(0, 45);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toHaveLength(1);
+  await expect(bars.last()).toHaveAttribute("aria-pressed", "true");
 });
