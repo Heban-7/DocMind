@@ -146,6 +146,7 @@ MARKED = [
     ("{47,980}", "(47,980)"), ("11,527,708 $$ 1,527,708 |", "11,527,708 $$ 1,527,708 |"),
     ("76,864,", UNREADABLE), ("1,522.", UNREADABLE), ("$2,091,313", UNREADABLE), ("§,211,996,905", UNREADABLE),
     ("1:300", UNREADABLE), (", 496,557", UNREADABLE), ("51.", UNREADABLE), ("| 3561", UNREADABLE),
+    ("33. 662", UNREADABLE), ("| 33,097)409 |", UNREADABLE), ("(908,398,896", "(908,398,896"),
 ]
 
 
@@ -154,9 +155,14 @@ def test_a_mark_that_touches_the_digits_is_never_just_removed():
     page = _scan(["", "Birr'000"], [["Row", text] for text, _ in MARKED] + clean)
     tables, looked = second_look(page.tables, lambda boxes: [None] * len(boxes))
     assert [r[1] for r in tables[0].grid()][1:] == [kept for _, kept in MARKED] + [r[1] for r in clean]
-    assert looked == {"figures_read_again": 0, "figures_unreadable": 9}  # with the one kept as it was read
+    assert looked == {"figures_read_again": 0, "figures_unreadable": 12}  # with the two kept as they were read
     tables, _ = second_look(page.tables, lambda boxes: ["76,864,454"] * len(boxes))
-    assert {r[1] for r in tables[0].grid()[1:15]} == {"76,864,454"}  # the second reading comes first
+    assert {r[1] for r in tables[0].grid()[1:18]} == {"76,864,454"}  # the second reading comes first
+
+
+def test_two_rows_in_one_cell_are_not_replaced_by_one_figure():
+    page = _scan(["", "Birr'000"], [["Cash", "33,097,400 1,685)"], ["Loans", "1,204,993"], ["Fees", "12,870,111"]])
+    assert second_look(page.tables, lambda boxes: ["39,097,400"] * len(boxes))[0][0].grid()[1][1] == "33,097,400 1,685)"
 
 
 def test_a_dollar_sign_stays_where_the_table_prints_dollars():

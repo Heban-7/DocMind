@@ -274,6 +274,8 @@ def _tidy(text: str) -> str | None:
     t = re.sub(r"(?<=\d)([.,:;])\s+(?=\d{3}(?!\d))", r"\1", text.strip())
     if "." in t and _POINT_FOR_COMMA.match(t):
         t = t.replace(".", ",")
+    if re.fullmatch(r"\(?-?\d{1,3}\.\d{3}\)?", t):
+        return None  # "33. 662" is a cut 11,479,662, not 33.662
     return t if t != text.strip() and _is_figure(t) else None
 
 
@@ -356,7 +358,7 @@ def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], di
             if tidy := _tidy(c.text):
                 fixes[ti, ci] = tidy
                 continue
-            half = c.text.count("(") != c.text.count(")") and not _LETTER.search(c.text)  # "(908,398,896": a minus half read
+            half = bool(_FIGURE.fullmatch(c.text.strip())) and not _is_figure(c.text)  # "(908,398,896": a minus half read
             wrong = ci in signs or _misprinted(c.text, styles[c.col])
             if c.bbox is None or not (_doubtful(c.text) or wrong or half):
                 continue
