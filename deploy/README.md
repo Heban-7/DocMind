@@ -115,7 +115,7 @@ Measured on GitHub's ARM and x86 machines with the worker held to 2 cores:
 |---|---|
 | Memory when nobody visits, all containers | 1.5 GB, plus the system itself |
 | Highest while reading a report | 2.9 GB for the worker, 0.3 GB for everything else |
-| A 60-page report with tables on every page | 3 min 30 s |
+| A 60-page report with tables | 3 min 30 s |
 | 20 scanned pages | 1 min 35 s |
 | The image on disk | 4.5 GB |
 
