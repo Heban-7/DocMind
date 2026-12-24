@@ -127,6 +127,9 @@ def test_a_refusal_that_quotes_what_was_asked_becomes_the_answer():
     assert fixed == "The document reports profit before tax as Birr 219,014,151 for the period 2022/23."
     check = verify_answer(fixed, ["Total assets 1", "2022/23 | 2021/22 / Profit before tax | 219,014,151 | 232,599,481"], question="What was the profit before tax in 2022/23?")
     assert not check.not_found and check.cited == [2]
+    # the same year in the document's own words
+    refusal = "Not found in the document: profit before tax for 2022/23. It reports profit before tax as Birr 219,014,151 for 2023 instead."
+    assert "219,014,151" in (undo_refusal("What was the profit before tax in 2022/23?", refusal) or "")
 
 
 def test_a_refusal_about_something_else_stays_a_refusal():

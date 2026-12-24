@@ -24,7 +24,7 @@ import re
 from dataclasses import asdict, dataclass, field
 
 from src.facts.numbers import PERIOD, Number, find_numbers, looks_like_year
-from src.facts.typed import normalize_period
+from src.facts.typed import normalize_period, same_year_keys
 
 CITE = re.compile(r"\[E(\d{1,3})\]")
 _CITE_RUN = re.compile(r"(?:\s*\[E\d{1,3}\])+")
@@ -337,7 +337,8 @@ def undo_refusal(question: str, answer: str) -> str | None:
     plain, asked = strip_cites(what), without_source(question or "")
     if not any(not looks_like_year(n) for n in find_numbers(plain)):
         return None
-    if not _period_keys(asked) <= _period_keys(plain) or not _asked_words(asked) <= _asked_words(plain):
+    said = _period_keys(plain)
+    if not all(k in said or said & set(same_year_keys(k)) for k in _period_keys(asked)) or not _asked_words(asked) <= _asked_words(plain):
         return None
     what = re.sub(r",?\s*\binstead\b", "", what, flags=re.IGNORECASE)
     return "The document reports " + re.sub(r"\s+([.,;])", r"\1", what)
