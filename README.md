@@ -153,29 +153,29 @@ Measured on 25 real reports (1,237 pages: annual reports, scanned audits, mixed 
 
 | Document class | Figures | Printed correctly on the right page | Stored with the right value |
 | :--- | :--- | :--- | :--- |
-| A: annual reports | 76 | 100.0% | 97.4% |
+| A: annual reports | 76 | 100.0% | 98.7% |
 | B: scanned | 34 | 94.1% | 88.2% |
 | C: mixed technical | 26 | 100.0% | 100.0% |
 | D: table-heavy | 39 | 100.0% | 100.0% |
 | E: Amharic scans | 9 | 66.7% | 55.6% |
-| **All** | **184** | **97.3%** | **94.6%** |
+| **All** | **184** | **97.3%** | **95.1%** |
 
 **Answering questions** (gpt-4o-mini)
 
 | Metric | Result |
 | :--- | :--- |
-| Questions answered correctly | 85.2% of 142 |
+| Questions answered correctly | 85.9% of 142 |
 | Unanswerable questions correctly refused | 96.0% |
 | Citations on a page that prints the answer | 90% |
-| Box on the printed figure, for right answers whose figure has a box | 97.8% |
-| Time to first word / whole answer, median | 1.6 s / 3.2 s |
+| Box on the printed figure, for right answers whose figure has a box | 95.7% |
+| Time to first word / whole answer, median | 1.1 s / 2.3 s |
 | Model cost per question | $0.00056 |
 
 **Speed on 2 CPU cores, no graphics card**: a 161-page annual report can be asked about after 6 seconds and is fully read, tables and scans included, after 9.7 minutes.
 
 **Fixed fields**: F1 of 97.8% on 20 invoices and 97.5% on 20 financial statements.
 
-The full reports, with the commands that reproduce them, are in [`evaluation/reports`](evaluation/reports): [answers and citations](evaluation/reports/m9-citation-boxes.md), [speed](evaluation/reports/m4-speed.md), [invoices](evaluation/reports/m8-invoice-fields.md), [financial statements](evaluation/reports/m8-statement-fields.md).
+The full reports, with the commands that reproduce them, are in [`evaluation/reports`](evaluation/reports): [answers and citations](evaluation/reports/whole-app-check.md), [speed](evaluation/reports/m4-speed.md), [invoices](evaluation/reports/m8-invoice-fields.md), [financial statements](evaluation/reports/m8-statement-fields.md).
 
 ---
 
