@@ -10,7 +10,7 @@ import Navbar from "@/components/layout/Navbar";
 import { ButtonLink } from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import StatusTag from "@/components/ui/StatusTag";
-import type { AnswerUsage, ChatMessageUI, ProvenanceCitation } from "@/lib/types";
+import type { ChatMessageUI, ProvenanceCitation } from "@/lib/types";
 
 import demo from "./demo-answers.json";
 
@@ -20,7 +20,6 @@ interface Saved {
   marked: string;
   status: string;
   provenance: ProvenanceCitation[];
-  usage: AnswerUsage | null;
 }
 
 const ANSWERS = demo.answers as unknown as Saved[];
@@ -39,7 +38,6 @@ function turn(i: number): ChatMessageUI[] {
       marked: a.marked,
       provenance: a.provenance,
       status: a.status,
-      usage: a.usage ?? undefined,
       timestamp: 0,
     },
   ];

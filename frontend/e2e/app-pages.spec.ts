@@ -56,7 +56,61 @@ test("a new chat starts with a report and its questions", async ({ page }) => {
   await open(page, "/dashboard", WIDE);
   await page.locator("main").getByRole("button", { name: "sample-annual-report.pdf", exact: true }).click();
   await expect(page.getByRole("button", { name: "What was the profit for the year in 2025?" })).toBeVisible();
-  await expect(page.getByLabel(/^Ask/)).toBeVisible();
+  await expect(page.getByLabel("Your question")).toBeVisible();
+});
+
+// A report's fields and pages are another page: the X at its top right, and the
+// browser's Back, have to find the same conversation again.
+for (const size of [PHONE, WIDE]) {
+  test(`the X on a report's fields goes back to the conversation at ${size.width} px`, async ({ page }) => {
+    await mockApi(page);
+    await signIn(page);
+    await open(page, "/dashboard", size);
+    await page.locator("main").getByRole("button", { name: "sample-annual-report.pdf", exact: true }).click();
+    await page.getByLabel("Your question").fill("What was revenue in 2025, and how much did it grow?");
+    await page.keyboard.press("Enter");
+    const answer = page.getByText("It grew from").first();
+    await expect(answer).toBeVisible();
+    // the model, time and cost are on the Usage page, not under the answer
+    await expect(page.getByText(/^Details/)).toHaveCount(0);
+    await expect(page.getByText("gpt-4o-mini")).toHaveCount(0);
+
+    for (const way of ["X", "Back"]) {
+      await page.getByRole("link", { name: "Fields and pages" }).click();
+      await expect(page.getByText("Profit for the year").first()).toBeVisible();
+      const close = page.getByRole("link", { name: "Close and go back to the chat" });
+      await expect(close).toBeInViewport();
+      if (way === "X") await page.screenshot({ path: `${SHOTS}/app-fields-close-${size.width}.png` });
+      if (way === "X") await close.click();
+      else await page.goBack();
+      await expect(answer).toBeVisible();
+      await expect(page).toHaveURL(/\/dashboard\?thread=/);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("sample-annual-report.pdf");
+      await expect(page.getByLabel("Your question")).toBeEnabled();
+    }
+  });
+}
+
+test("the X goes back to a report nobody has asked about yet", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await open(page, "/dashboard", WIDE);
+  await page.locator("main").getByRole("button", { name: "sample-annual-report.pdf", exact: true }).click();
+  for (const link of ["Fields and pages", "Read the fields", "See how each page was read"]) {
+    await page.getByRole("link", { name: link }).click();
+    await page.getByRole("link", { name: "Close and go back to the chat" }).click();
+    await expect(page.getByRole("button", { name: "What was the profit for the year in 2025?" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("sample-annual-report.pdf");
+  }
+});
+
+test("the X goes back to Review when the report was opened from there", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await open(page, "/review", WIDE);
+  await page.getByRole("link", { name: "See page 2" }).click();
+  await page.getByRole("link", { name: "Close and go back to Review" }).click();
+  await expect(page).toHaveURL(/\/review$/);
 });
 
 test("signing in opens the chat", async ({ page }) => {

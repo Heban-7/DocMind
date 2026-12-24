@@ -29,6 +29,7 @@ const documents = [
 ];
 
 const answer = demo.answers[0];
+const provenance = answer.provenance.map((c) => ({ ...c, doc_id: DOC }));
 const model = (id: string, label: string, provider: string, available: boolean, price: number, right: number | null) => ({
   id,
   label,
@@ -140,7 +141,7 @@ const REPLIES: [RegExp, unknown][] = [
       document_info: report,
       messages: [
         { role: "human", content: answer.question },
-        { role: "ai", content: answer.answer, marked: answer.marked, provenance: answer.provenance.map((c) => ({ ...c, doc_id: DOC })), status: answer.status, usage: answer.usage },
+        { role: "ai", content: answer.answer, marked: answer.marked, provenance, status: answer.status, usage: answer.usage },
       ],
     },
   ],
@@ -217,6 +218,14 @@ export async function mockApi(page: Page, options: { noReports?: boolean } = {})
     const { pathname } = new URL(route.request().url());
     if (options.noReports && /^\/(documents|threads)$/.test(pathname)) return route.fulfill({ headers, json: { documents: [], threads: [] } });
     if (/\/pdf$/.test(pathname)) return route.fulfill({ headers, contentType: "application/pdf", path: "public/demo/sample-annual-report.pdf" });
+    if (pathname === "/chat/stream") {
+      const events = [
+        { type: "stage", stage: "answer" },
+        { type: "token", token: answer.answer.slice(0, 40) },
+        { type: "done", answer: answer.answer, answer_marked: answer.marked, provenance, status: answer.status, usage: answer.usage },
+      ];
+      return route.fulfill({ headers, contentType: "text/event-stream", body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") });
+    }
     const reply = REPLIES.find(([path]) => path.test(pathname));
     return reply ? route.fulfill({ headers, json: reply[1] }) : route.fulfill({ status: 404, headers, json: { detail: `No mock for ${pathname}` } });
   });

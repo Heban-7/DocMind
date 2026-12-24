@@ -239,7 +239,6 @@ export interface ChatMessageUI {
   provenance?: ProvenanceCitation[];
   timestamp: number;
   status?: string;
-  usage?: AnswerUsage;
   followUps?: string[];
   /** the answer with [[n]] where it cites provenance[n-1] */
   marked?: string;

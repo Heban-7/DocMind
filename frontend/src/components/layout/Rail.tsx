@@ -13,6 +13,7 @@ import FileDropzone from "@/components/upload/FileDropzone";
 import { useAuth } from "@/context/AuthContext";
 import { useUploadContext } from "@/context/UploadContext";
 import { displayFileName } from "@/lib/boxes";
+import { chatPath, fieldsPath } from "@/lib/paths";
 import type { ThreadSummary } from "@/lib/types";
 
 /** What the chat page wires into the rail; other pages navigate to the chat instead. */
@@ -56,7 +57,7 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
 
   const openThread = (id: string) => {
     if (handlers.onSelectThread) handlers.onSelectThread(id);
-    else router.push(`/dashboard?thread=${encodeURIComponent(id)}`);
+    else router.push(chatPath({ thread: id }));
     done();
   };
   const newChat = () => {
@@ -115,11 +116,12 @@ export default function Rail({ handlers = {}, onNavigate }: { handlers?: RailHan
             <ul className="space-y-2">
               {documents.map((d) => {
                 const chats = byDoc.get(d.document_id) || [];
+                const open = chats.find((t) => t.thread_id === handlers.activeThreadId);
                 const here = pathname === `/documents/${d.document_id}`;
                 return (
                   <li key={d.document_id}>
                     <Link
-                      href={`/documents/${d.document_id}`}
+                      href={fieldsPath(d.document_id, { chat: open?.thread_id })}
                       onClick={done}
                       aria-current={here ? "page" : undefined}
                       className={`${rowBase} ${here ? "bg-brand-wash font-bold text-ink" : "text-ink hover:bg-line/15"}`}

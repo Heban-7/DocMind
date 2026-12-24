@@ -7,7 +7,7 @@ import { useEvidence } from "./EvidenceView";
 import ProvenanceBadge from "./ProvenanceBadge";
 import { EvidenceMark } from "@/components/ui/Evidence";
 import IconButton from "@/components/ui/IconButton";
-import type { AnswerUsage, ChatMessageUI, ProvenanceCitation } from "@/lib/types";
+import type { ChatMessageUI, ProvenanceCitation } from "@/lib/types";
 
 interface ChatMessageProps {
   message: ChatMessageUI;
@@ -139,87 +139,16 @@ export default function ChatMessage({ message }: ChatMessageProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {message.content && (
-            <IconButton
-              icon="content_copy"
-              label="Copy the answer"
-              size="sm"
-              className="-ml-1.5 text-graphite"
-              onClick={() => navigator.clipboard.writeText(message.content)}
-            />
-          )}
-          {message.usage && !(message.status === "not_found" && !message.usage.input_tokens) && <AnswerDetails usage={message.usage} />}
-        </div>
+        {message.content && (
+          <IconButton
+            icon="content_copy"
+            label="Copy the answer"
+            size="sm"
+            className="-ml-1.5 text-graphite"
+            onClick={() => navigator.clipboard.writeText(message.content)}
+          />
+        )}
       </div>
     </div>
-  );
-}
-
-const STAGES: [string, string][] = [
-  ["understand", "Reading the question"],
-  ["retrieve", "Finding the evidence"],
-  ["answer", "Writing the answer"],
-  ["check", "Checking figures and boxes"],
-];
-const PURPOSES: Record<string, string> = {
-  plan: "planning",
-  embed: "search",
-  answer: "answer",
-  other: "other",
-};
-
-function money(v: number): string {
-  return v < 0.001 ? `$${v.toFixed(5)}` : `$${v.toFixed(4)}`;
-}
-
-/** Model, time and cost behind one small disclosure, so they do not compete with the evidence. */
-function AnswerDetails({ usage }: { usage: AnswerUsage }) {
-  const stages = usage.stages || {};
-  const costs = usage.cost_by_purpose || {};
-  return (
-    <details className="text-caption text-graphite">
-      <summary className="cursor-pointer rounded-sm px-1 py-0.5 hover:text-ink">
-        Details: {usage.model}, {usage.seconds.toFixed(1)} s, {money(usage.cost_usd)}
-      </summary>
-      <div className="mt-2 w-64 space-y-2 rounded-md border border-rule bg-sheet p-3">
-        {Object.keys(stages).length > 0 && (
-          <table className="w-full">
-            <caption className="sr-only">Time by step</caption>
-            <tbody>
-              {STAGES.filter(([k]) => stages[k] != null).map(([k, label]) => (
-                <tr key={k}>
-                  <td className="py-0.5">{label}</td>
-                  <td className="py-0.5 text-right">{stages[k].toFixed(2)} s</td>
-                </tr>
-              ))}
-              {usage.first_token_s != null && (
-                <tr>
-                  <td className="py-0.5">First words after</td>
-                  <td className="py-0.5 text-right">{usage.first_token_s.toFixed(1)} s</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-        {Object.keys(costs).length > 0 && (
-          <table className="w-full border-t border-rule">
-            <caption className="sr-only">Cost by kind of call</caption>
-            <tbody>
-              {Object.entries(costs).map(([k, v]) => (
-                <tr key={k}>
-                  <td className="py-0.5">Cost, {PURPOSES[k] || k}</td>
-                  <td className="py-0.5 text-right">{money(v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p>
-          {usage.llm_calls} model call{usage.llm_calls === 1 ? "" : "s"}, {usage.input_tokens.toLocaleString()} tokens in,{" "}
-          {usage.output_tokens.toLocaleString()} out
-        </p>
-      </div>
-    </details>
   );
 }

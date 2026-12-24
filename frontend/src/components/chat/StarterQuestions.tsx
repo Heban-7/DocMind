@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import Icon from "@/components/ui/Icon";
 import { fetchSuggestedQuestions } from "@/lib/api";
+import { fieldsPath } from "@/lib/paths";
 
 interface StarterQuestionsProps {
   docId: string;
@@ -59,11 +60,11 @@ export default function StarterQuestions({ docId, onAsk, questions: given, hideL
       )}
       {!hideLinks && (
         <p className="flex flex-wrap gap-x-6 gap-y-2 text-small">
-          <Link href={`/documents/${docId}?tab=fields`} className="inline-flex items-center gap-1 font-bold text-ink underline underline-offset-2">
+          <Link href={fieldsPath(docId)} className="inline-flex items-center gap-1 font-bold text-ink underline underline-offset-2">
             <Icon name="table_chart" size={16} />
             Read the fields
           </Link>
-          <Link href={`/documents/${docId}?tab=pages`} className="inline-flex items-center gap-1 font-bold text-ink underline underline-offset-2">
+          <Link href={fieldsPath(docId, { tab: "pages" })} className="inline-flex items-center gap-1 font-bold text-ink underline underline-offset-2">
             <Icon name="layers" size={16} />
             See how each page was read
           </Link>

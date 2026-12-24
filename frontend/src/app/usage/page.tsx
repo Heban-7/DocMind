@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import AppShell, { Card, ErrorNote } from "@/components/layout/AppShell";
 import { fetchUsage } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
+import { fieldsPath } from "@/lib/paths";
 import type { UsageReport } from "@/lib/types";
 
 function usd(v: number | null | undefined, digits = 4): string {
@@ -199,7 +200,7 @@ export default function UsagePage() {
                         <td className="py-1.5 pr-2 tabular-nums">{usd(d.ingest_usd)}</td>
                         <td className="py-1.5 pr-2 tabular-nums">{usd(d.fields_usd)}</td>
                         <td className="py-1.5">
-                          <Link href={`/documents/${d.document_id}?tab=pages`} className="text-caption font-bold text-brand underline underline-offset-2 hover:no-underline">
+                          <Link href={fieldsPath(d.document_id, { from: "usage", tab: "pages" })} className="text-caption font-bold text-brand underline underline-offset-2 hover:no-underline">
                             Each page
                           </Link>
                         </td>

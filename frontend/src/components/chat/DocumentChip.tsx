@@ -3,9 +3,10 @@ import Link from "next/link";
 import Icon from "@/components/ui/Icon";
 import StatusTag from "@/components/ui/StatusTag";
 import { displayFileName } from "@/lib/boxes";
+import { fieldsPath } from "@/lib/paths";
 
 /** The report a chat is about, once it is ready: one line instead of the finished upload card. */
-export default function DocumentChip({ docId, fileName, pages }: { docId: string; fileName: string; pages?: number }) {
+export default function DocumentChip({ docId, fileName, pages, chat }: { docId: string; fileName: string; pages?: number; chat?: string }) {
   return (
     <div className="panel mb-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-5 py-3.5">
       <Icon name="description" size={18} className="hidden text-brand sm:block" />
@@ -16,7 +17,7 @@ export default function DocumentChip({ docId, fileName, pages }: { docId: string
       <StatusTag tone="tick" icon="check_circle">
         Ready
       </StatusTag>
-      <Link href={`/documents/${docId}`} className="text-small font-bold text-brand underline underline-offset-2 hover:no-underline">
+      <Link href={fieldsPath(docId, { chat })} className="text-small font-bold text-brand underline underline-offset-2 hover:no-underline">
         Fields and pages
       </Link>
     </div>

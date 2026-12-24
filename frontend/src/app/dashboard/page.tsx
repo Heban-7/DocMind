@@ -18,8 +18,13 @@ import IconButton from "@/components/ui/IconButton";
 import { useAuth } from "@/context/AuthContext";
 import { useChat } from "@/hooks/useChat";
 import { useUpload } from "@/hooks/useUpload";
+import { fetchDocumentStatus } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
+import { chatPath } from "@/lib/paths";
 import type { DocumentInfo } from "@/lib/types";
+
+/** Chosen beside the question box; kept while you visit another page and come back. */
+const tools = { model: "", strict: false };
 
 const NO_DOCUMENT_REPLY =
   "You have not uploaded a document yet, so there is nothing to search. Upload a PDF with the paperclip button " +
@@ -58,9 +63,14 @@ function Chat() {
   const { close: closeEvidence } = useEvidence();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scope, setScope] = useState<SearchScope>("report");
-  const [strict, setStrict] = useState(false);
-  const [selectedModel, setSelectedModel] = useState(""); // "" = the server default (GET /models)
+  const [strict, setStrict] = useState(tools.strict);
+  const [selectedModel, setSelectedModel] = useState(tools.model); // "" = the server default (GET /models)
   const [dismissedError, setDismissedError] = useState<string | null>(null);
+
+  // the address says which chat or report is open, so leaving for the fields
+  // page (or reloading) and coming back finds it again
+  const show = (at: { thread?: string; report?: string } = {}) => window.history.replaceState(null, "", chatPath(at));
+  const asked = messages.some((m) => m.role === "user");
 
   const activeDoc = getThreadDocument(threadId);
   const isCurrentThreadUploading = uploadingThreadId === threadId && uploadState !== "idle";
@@ -75,6 +85,7 @@ function Chat() {
     if (doc) {
       setThreadDocument(threadId, doc);
       setScope("report");
+      if (!asked) show({ report: doc.document_id });
     }
     refreshDocuments();
     refreshThreads();
@@ -85,17 +96,23 @@ function Chat() {
     const res = await loadThread(id);
     if (res?.document_info) setThreadDocument(id, res.document_info);
     setScope(res?.document_info ? "report" : "all");
-    window.history.replaceState(null, "", `/dashboard?thread=${encodeURIComponent(id)}`);
+    show({ thread: id });
+  };
+
+  const handlePickDocument = (doc: DocumentInfo) => {
+    setScope("report");
+    setThreadDocument(threadId, doc);
+    show({ report: doc.document_id });
   };
 
   const handleNewChat = () => {
     closeEvidence();
     newChat();
     setScope("report");
-    window.history.replaceState(null, "", "/dashboard");
+    show();
   };
 
-  // a chat opened from a link (/dashboard?thread=...), or a file chosen on another page
+  // a chat or a report opened from a link (/dashboard?thread=... or ?report=...), or a file chosen on another page
   const opened = useRef(false);
   useEffect(() => {
     // the account's saved chats and reports are known only once it is signed in
@@ -104,6 +121,12 @@ function Chat() {
     const id = search.get("thread");
     // after this render: opening a chat sets state
     if (id) setTimeout(() => void handleSelectThread(id), 0);
+    const report = search.get("report");
+    if (!id && report) {
+      fetchDocumentStatus(report)
+        .then((doc) => (doc.status === "indexed" ? handlePickDocument(doc) : show()))
+        .catch(() => show());
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
   useEffect(() => {
@@ -129,6 +152,7 @@ function Chat() {
       return;
     }
     const allReports = scope === "all" || !currentDocId;
+    show({ thread: threadId });
     await send(text, allReports ? undefined : currentDocId, {
       federatedSearch: allReports,
       auditMode: strict && !allReports,
@@ -137,13 +161,8 @@ function Chat() {
     refreshThreads();
   };
 
-  const handlePickDocument = (doc: DocumentInfo) => {
-    setScope("report");
-    setThreadDocument(threadId, doc);
-  };
-
   /** nothing asked and no report chosen: the first screen of a new chat */
-  const opening = messages.length === 0 && !isCurrentThreadUploading && !activeDoc && !search.get("thread");
+  const opening = messages.length === 0 && !isCurrentThreadUploading && !activeDoc && !search.get("thread") && !search.get("report");
 
   // the question box glides from the middle to the bottom when the conversation starts, as on the homepage
   const boxRef = useRef<HTMLDivElement>(null);
@@ -221,7 +240,7 @@ function Chat() {
                   onRetry={selectedFile ? () => void handleUpload(selectedFile) : undefined}
                 />
               ) : activeDoc ? (
-                <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} />
+                <DocumentChip docId={activeDoc.document_id} fileName={activeDoc.file_name} pages={activeDoc.page_count} chat={asked ? threadId : undefined} />
               ) : null}
 
               {activeDoc && !uploadingNow && messages.length === 0 && !isLoading && (
@@ -246,12 +265,18 @@ function Chat() {
             isLoading={isLoading}
             onAttachFile={handleUpload}
             selectedModel={selectedModel}
-            onSelectModel={setSelectedModel}
+            onSelectModel={(id) => {
+              tools.model = id;
+              setSelectedModel(id);
+            }}
             scope={scope}
             onScope={setScope}
             hasReport={!!(activeDoc?.document_id || activeDocId)}
             strict={strict}
-            onStrict={setStrict}
+            onStrict={(on) => {
+              tools.strict = on;
+              setStrict(on);
+            }}
             opening={opening}
           />
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -22,6 +23,8 @@ interface AppShellProps {
   actions?: React.ReactNode;
   /** the page manages its own scrolling and padding (the chat) */
   fullBleed?: boolean;
+  /** an X at the top right that leaves this page for the one it was opened from */
+  close?: { href: string; label: string };
   /** fills the space behind the page and its title (the sky of a new chat) */
   backdrop?: React.ReactNode;
   /** what the chat wires into the rail */
@@ -76,7 +79,7 @@ export default function AppShell(props: AppShellProps) {
   );
 }
 
-function Frame({ title, hideTitle, actions, fullBleed, backdrop, rail, children }: AppShellProps) {
+function Frame({ title, hideTitle, actions, close, fullBleed, backdrop, rail, children }: AppShellProps) {
   const [drawer, setDrawer] = useState(false);
 
   return (
@@ -99,6 +102,16 @@ function Frame({ title, hideTitle, actions, fullBleed, backdrop, rail, children 
             <IconButton icon="menu" label="Open the menu: pages, library and account" onClick={() => setDrawer(true)} />
           </div>
           <h1 className={hideTitle ? "sr-only" : "min-w-0 flex-1 truncate text-title font-semibold"}>{title}</h1>
+          {close && (
+            <Link
+              href={close.href}
+              aria-label={close.label}
+              title={close.label}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-glass text-ink hover:bg-well"
+            >
+              <Icon name="close" size={22} />
+            </Link>
+          )}
         </header>
         <OfflineBanner />
         {fullBleed ? (

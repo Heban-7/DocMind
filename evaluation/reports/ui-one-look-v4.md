@@ -41,11 +41,21 @@ Colours, corners and shared shapes are tokens and utilities in
 `frontend/src/app/globals.css`; the public frame is
 `components/layout/PublicPage.tsx`, `Turn.tsx` and `Footer.tsx`.
 
+## After Jal's first look
+
+- A report's "Fields and pages" had no way back. It now has an X at the top
+  right that returns to the conversation it was opened from, or to the report
+  when nothing has been asked yet; opened from Review or Usage, it returns
+  there. The chat keeps its place in the address (`?thread=` or `?report=`),
+  so Back and a reload find it too, and the chosen model stays chosen.
+- The "Details" line under an answer (model, seconds, cost) is gone. The same
+  numbers are on the Usage page.
+
 ## Checked
 
 | Check | Result |
 | --- | --- |
-| Browser checks (`npm run test:e2e`), now with the signed-in pages against a stand-in API in both themes, the ways back to the first screen, and sign-in with the server off and back | 82 of 82 pass |
+| Browser checks (`npm run test:e2e`), now with the signed-in pages against a stand-in API in both themes, the ways back to the first screen and to the conversation, and sign-in with the server off and back | 86 of 86 pass |
 | Accessibility (axe, WCAG 2.2 AA) and no sideways scrolling | every page, phone and desktop (public pages on tablet too) |
 | Page weight | every public page under the 1 MB budget |
 | `run_dev.py` on Linux: start, create an account, wrong password, sign in, stop | works |

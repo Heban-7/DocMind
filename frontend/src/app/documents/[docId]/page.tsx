@@ -15,6 +15,7 @@ import {
   requestFields,
 } from "@/lib/api";
 import { displayFileName, fieldBox } from "@/lib/boxes";
+import { wayBack } from "@/lib/paths";
 import type { DocumentInfo, DocumentLedger, ExtractedField, FieldExtraction, SchemaInfo } from "@/lib/types";
 
 const PdfPageViewer = dynamic(() => import("@/components/pdf/PdfPageViewer"), {
@@ -128,6 +129,7 @@ function DocumentView({ docId }: { docId: string }) {
   return (
     <AppShell
       title={fileName}
+      close={wayBack(docId, search)}
       actions={
         <div className="flex items-center gap-2 text-small text-graphite">
           {doc && <span>{doc.page_count} pages · {doc.status === "indexed" ? "ready" : doc.status}</span>}

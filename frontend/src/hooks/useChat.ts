@@ -83,7 +83,6 @@ export function useChat() {
                     marked: done.answerMarked,
                     provenance: done.provenance,
                     status: done.status,
-                    usage: done.usage,
                     followUps: done.followUps,
                     stage: undefined,
                   }
@@ -116,7 +115,7 @@ export function useChat() {
       if (res.document_id) {
         bindDocument(targetThreadId, res.document_id);
       }
-      // answers keep their citations, status and cost (stored with the thread since UI Phase 0)
+      // answers keep their citations and status (stored with the thread since UI Phase 0)
       const uiMsgs: ChatMessageUI[] = res.messages.map((m) => ({
         id: crypto.randomUUID(),
         role: m.role === "human" || m.role === "user" ? "user" : "ai",
@@ -124,7 +123,6 @@ export function useChat() {
         timestamp: Date.now(),
         provenance: m.provenance ?? undefined,
         status: m.status ?? undefined,
-        usage: m.usage ?? undefined,
         marked: m.marked ?? undefined,
       }));
       setMessages(uiMsgs);
