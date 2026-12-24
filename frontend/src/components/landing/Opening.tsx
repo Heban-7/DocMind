@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { startFigures } from "./drifting-figures";
 import styles from "./Landing.module.css";
-import { ASK_ID, clamp, isSmall, prefersReducedMotion, readLift, span } from "./motion";
+import { ASK_ID, clamp, GO_HOME, isSmall, prefersReducedMotion, readLift, span } from "./motion";
 import ReportPage from "./ReportPage";
 import type { SavedAnswer } from "./saved-answers";
 import { startSky, type Live } from "./sky";
@@ -159,6 +159,8 @@ export default function Opening({ answers }: { answers: SavedAnswer[] }) {
   /** The question the box is suggesting, asked when it is sent empty. */
   const suggested = useRef(0);
   const run = useRef(0);
+  /** Asking adds one step to the browser's history, so Back returns to the first screen. */
+  const stepped = useRef(false);
   const live = useRef<Live>({ lift: 0, target: 0, energy: 0, pointer: [0.5, 0.4] });
 
   const chat = turn !== null;
@@ -216,6 +218,40 @@ export default function Opening({ answers }: { answers: SavedAnswer[] }) {
     type(0, 1);
     return () => window.clearTimeout(timer);
   }, [chat, answers]);
+
+  /** Back to the first screen, as it was before anything was asked. */
+  const clear = useCallback(() => {
+    run.current++; // an answer still being written stops
+    live.current.target = 0;
+    setTurn(null);
+    setSelected(null);
+    setWire(null);
+    setQuestion("");
+  }, []);
+
+  /** Ends the conversation; the step it added to the history goes too, and Back is what clears the screen. */
+  const leave = useCallback(() => {
+    if (stepped.current) window.history.back();
+    else clear();
+  }, [clear]);
+
+  // the logo and Home (in the header) and the browser's Back lead here
+  useEffect(() => {
+    const onHome = () => {
+      leave();
+      window.scrollTo({ top: 0 });
+    };
+    const onBack = () => {
+      stepped.current = false;
+      clear();
+    };
+    window.addEventListener(GO_HOME, onHome);
+    window.addEventListener("popstate", onBack);
+    return () => {
+      window.removeEventListener(GO_HOME, onHome);
+      window.removeEventListener("popstate", onBack);
+    };
+  }, [clear, leave]);
 
   // leaving the page stops an answer that is still being written
   useEffect(
@@ -313,6 +349,10 @@ export default function Opening({ answers }: { answers: SavedAnswer[] }) {
     setSelected(null);
     setTurn({ id, question: text, answer, stage: "wait", written: 0 });
     if (reel.current) reel.current.style.transform = "";
+    if (!stepped.current) {
+      stepped.current = true;
+      window.history.pushState(null, "");
+    }
     if (isSmall()) input.current?.blur(); // put the phone's keyboard away
     talk.current?.scrollTo({ top: 0 });
     if (!answer) return;
@@ -343,12 +383,8 @@ export default function Opening({ answers }: { answers: SavedAnswer[] }) {
     talk.current?.focus({ preventScroll: true });
   };
 
-  const reset = () => {
-    run.current++;
-    live.current.target = 0;
-    setTurn(null);
-    setSelected(null);
-    setWire(null);
+  const startOver = () => {
+    leave();
     if (!isSmall()) input.current?.focus({ preventScroll: true });
   };
 
@@ -432,7 +468,7 @@ export default function Opening({ answers }: { answers: SavedAnswer[] }) {
                       </button>
                     ))}
                 </div>
-                <button type="button" className={styles.again} onClick={reset}>
+                <button type="button" className={styles.again} onClick={startOver}>
                   Start over
                 </button>
               </>

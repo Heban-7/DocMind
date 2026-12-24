@@ -24,6 +24,8 @@ interface ChatInputProps {
   /** strict citations: every sentence must cite the page (one report at a time) */
   strict: boolean;
   onStrict: (on: boolean) => void;
+  /** the first screen of a new chat: the box stands in the middle, without the note under it */
+  opening?: boolean;
 }
 
 export default function ChatInput({
@@ -37,6 +39,7 @@ export default function ChatInput({
   hasReport,
   strict,
   onStrict,
+  opening = false,
 }: ChatInputProps) {
   const [text, setText] = useState("");
   const [model, setModel] = useState(selectedModel);
@@ -55,14 +58,52 @@ export default function ChatInput({
     if (!trimmed || isLoading) return;
     onSend(trimmed, current);
     setText("");
-    if (textareaRef.current) textareaRef.current.style.height = "48px";
+    if (textareaRef.current) textareaRef.current.style.height = "52px";
   }, [text, isLoading, onSend, current]);
 
   return (
     // in the page's column (not floating over it), so it never covers the last answer
-    <footer className="z-30 flex w-full shrink-0 justify-center px-4 pb-2 pt-1 sm:px-6 sm:pb-4">
-      <div className="relative w-full max-w-reading space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="z-30 mx-auto w-full max-w-reading shrink-0 px-4 pb-3 sm:px-6">
+      <div className="relative rounded-xl bg-glass p-3 pt-2 shadow-lift ring-1 ring-line/60 backdrop-blur-lg focus-within:ring-2 focus-within:ring-action sm:p-4 sm:pt-3">
+        <textarea
+          ref={textareaRef}
+          aria-label="Your question"
+          className="block max-h-48 w-full resize-none border-none bg-transparent px-2 py-2.5 text-lead placeholder:text-graphite placeholder:opacity-100 focus:outline-none"
+          placeholder={effectiveScope === "report" ? "Ask this report a question" : "Ask your reports a question"}
+          rows={1}
+          style={{ height: "52px", overflowY: "hidden" }}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onInput={() => {
+            const el = textareaRef.current;
+            if (el) {
+              el.style.height = "";
+              el.style.height = el.scrollHeight + "px";
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSubmit();
+            }
+          }}
+        />
+
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file && onAttachFile) onAttachFile(file);
+              e.target.value = "";
+            }}
+          />
+          <IconButton icon="attach_file" label="Upload a PDF" className="-mr-1 text-graphite" onClick={() => fileInputRef.current?.click()} />
           <SegmentedControl<SearchScope>
             label="Search"
             size="sm"
@@ -89,64 +130,26 @@ export default function ChatInput({
             disabled={effectiveScope === "all"}
             onChange={onStrict}
           />
+
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <ModelPicker value={current} onChange={choose} />
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isLoading || !text.trim()}
+              aria-label={isLoading ? "Answering" : "Send"}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-action text-on-action transition-transform hover:scale-107 hover:bg-action-strong disabled:scale-100 disabled:opacity-40"
+            >
+              <Icon name={isLoading ? "progress_activity" : "arrow_upward"} className={isLoading ? "animate-spin" : ""} />
+            </button>
+          </div>
         </div>
-
-        <div className="relative flex flex-wrap items-end gap-x-2 gap-y-1 rounded-md border border-line bg-sheet p-2 focus-within:ring-2 focus-within:ring-ink sm:flex-nowrap">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            className="hidden"
-            aria-hidden="true"
-            tabIndex={-1}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file && onAttachFile) onAttachFile(file);
-              e.target.value = "";
-            }}
-          />
-          <IconButton icon="attach_file" label="Upload a PDF" className="text-graphite" onClick={() => fileInputRef.current?.click()} />
-
-          <ModelPicker value={current} onChange={choose} />
-
-          <textarea
-            ref={textareaRef}
-            aria-label="Your question"
-            className="order-first w-full min-w-0 resize-none border-none bg-transparent px-2 py-3 text-ink placeholder:text-graphite focus:outline-none focus:ring-0 sm:order-none sm:w-auto sm:flex-1 max-h-48"
-            placeholder={effectiveScope === "report" ? "Ask this report a question, or check a figure…" : "Ask your reports a question…"}
-            rows={1}
-            style={{ height: "48px", overflowY: "hidden" }}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onInput={() => {
-              const el = textareaRef.current;
-              if (el) {
-                el.style.height = "";
-                el.style.height = el.scrollHeight + "px";
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleSubmit();
-              }
-            }}
-          />
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isLoading || !text.trim()}
-            aria-label={isLoading ? "Answering" : "Send"}
-            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-strong disabled:opacity-40 sm:ml-0"
-          >
-            <Icon name={isLoading ? "progress_activity" : "arrow_upward"} className={isLoading ? "animate-spin" : ""} />
-          </button>
-        </div>
-        <p className="text-center text-caption text-graphite">
+      </div>
+      {!opening && (
+        <p className="mt-2 text-center text-caption text-graphite">
           Every number in an answer is checked against its evidence, but a page can be misread: open the citations to see the source.
         </p>
-      </div>
-    </footer>
+      )}
+    </div>
   );
 }

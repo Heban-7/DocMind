@@ -13,6 +13,8 @@ export const isSmall = () => window.innerWidth <= 860;
 
 export const REFINERY_ID = "refinery";
 export const ASK_ID = "ask";
+/** Sent on window when the logo or Home is pressed while already on the homepage. */
+export const GO_HOME = "docmind-go-home";
 
 /** How far the first screen has scrolled away, in screens: 0 at the top, 1 once it is gone. */
 export function readLift(): number {

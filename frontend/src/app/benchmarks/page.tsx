@@ -1,7 +1,9 @@
 import ProgressChart from "@/components/landing/ProgressChart";
+import { Closing } from "@/components/layout/Footer";
 import PageHero from "@/components/layout/PageHero";
-import Footer from "@/components/layout/Footer";
-import Navbar from "@/components/layout/Navbar";
+import PublicPage from "@/components/layout/PublicPage";
+import Turn from "@/components/layout/Turn";
+import { ButtonLink } from "@/components/ui/Button";
 import data from "@/lib/benchmarks.json";
 
 export const metadata = {
@@ -48,8 +50,18 @@ export default function BenchmarksPage() {
   const ms = data.milestones as Milestone[];
   const fields = data.fields as Record<string, unknown>[];
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <Navbar />
+    <PublicPage
+      closing={
+        <Closing title="Check one yourself.">
+          <ButtonLink href="/demo" size="lg">
+            Try the live demo
+          </ButtonLink>
+          <ButtonLink href="/login?mode=register" size="lg" variant="secondary">
+            Create an account
+          </ButtonLink>
+        </Closing>
+      }
+    >
       <PageHero
         title="Benchmarks"
         lead={
@@ -61,23 +73,19 @@ export default function BenchmarksPage() {
         }
         aside={<ProgressChart />}
       >
-        <p className="mt-4 max-w-2xl text-small text-on-night-muted">{data.golden_set.note}</p>
+        <p className="mt-4 max-w-2xl text-small text-graphite">{data.golden_set.note}</p>
       </PageHero>
-      <main className="mx-auto max-w-page px-4 py-16 sm:px-6">
-        <section aria-labelledby="qa" className="mb-10">
-          <h2 id="qa" className="mb-4 font-display text-heading font-bold">
-            Answers, milestone by milestone
-          </h2>
-          <div tabIndex={0} role="region" aria-labelledby="qa" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
+        <Turn id="qa" question="Are you getting better?" title="Answers, milestone by milestone">
+          <div tabIndex={0} role="region" aria-labelledby="qa" className="panel mt-10 overflow-x-auto rounded-xl p-2 sm:p-4">
             <table className="w-full text-small">
-              <thead className="bg-well">
+              <thead className="text-graphite">
                 <tr>
-                  <th scope="col" className="text-left p-3 font-semibold">
+                  <th scope="col" className="min-w-52 text-left p-3 font-semibold">
                     Measure
                   </th>
                   {ms.map((m) => (
                     <th key={m.milestone} scope="col" className="text-right p-3 font-semibold">
-                      <a href={REPO + m.report} className="hover:text-ink" title={m.change}>
+                      <a href={REPO + m.report} className="text-ink underline decoration-line underline-offset-4 hover:decoration-current" title={m.change}>
                         {m.milestone}
                       </a>
                     </th>
@@ -86,7 +94,7 @@ export default function BenchmarksPage() {
               </thead>
               <tbody>
                 {ROWS.filter((r) => ms.some((m) => typeof m[r.key] === "number")).map((r) => (
-                  <tr key={r.key} className="border-t border-rule">
+                  <tr key={r.key} className="border-t border-line/25">
                     <th scope="row" className="text-left p-3 font-normal">
                       {r.label} <span className="text-graphite text-caption">({r.better === "up" ? "higher is better" : "lower is better"})</span>
                     </th>
@@ -100,32 +108,29 @@ export default function BenchmarksPage() {
               </tbody>
             </table>
           </div>
-          <ul className="mt-3 text-caption text-graphite space-y-0.5">
+          <ul className="mt-6 space-y-1 text-small text-graphite">
             {ms.map((m) => (
               <li key={m.milestone}>
-                <a href={REPO + m.report} className="font-bold hover:text-ink">
+                <a href={REPO + m.report} className="font-bold text-ink underline decoration-line underline-offset-4 hover:decoration-current">
                   {m.milestone}
                 </a>
                 : {m.change}
               </li>
             ))}
           </ul>
-        </section>
+        </Turn>
 
-        <section aria-labelledby="fields" className="mb-10">
-          <h2 id="fields" className="mb-4 font-display text-heading font-bold">
-            Schema fields (M8)
-          </h2>
-          <div className="grid md:grid-cols-2 gap-4">
+        <Turn id="fields" question="Can you fill in the same fields for every report?" title="Schema fields (M8)">
+          <div className="mt-10 grid gap-4 md:grid-cols-2">
             {fields.map((f) => (
-              <div key={String(f.set)} className="rounded-lg border border-rule bg-sheet p-6">
-                <h3 className="font-bold mb-1">
-                  <a href={REPO + String(f.report)} className="hover:text-ink">
+              <div key={String(f.set)} data-edge className="panel rounded-xl p-6 sm:p-8">
+                <h3 className="mb-3 font-display text-title font-semibold">
+                  <a href={REPO + String(f.report)} className="text-ink underline decoration-line underline-offset-4 hover:decoration-current">
                     {String(f.set)}
                   </a>
                 </h3>
-                <p className="font-display text-display font-bold tabular-nums text-brand">{pct(f.f1_pct)}</p>
-                <p className="text-small text-graphite mb-2">field F1 over {String(f.documents)} documents</p>
+                <p className="font-display text-hero font-semibold tabular-nums text-brand">{pct(f.f1_pct)}</p>
+                <p className="mb-4 text-small text-graphite">field F1 over {String(f.documents)} documents</p>
                 <ul className="text-small space-y-0.5">
                   <li>
                     {pct(f.auto_rate_pct)} of values accepted without review, {pct(f.auto_precision_pct)} of them right
@@ -141,16 +146,13 @@ export default function BenchmarksPage() {
               </div>
             ))}
           </div>
-        </section>
+        </Turn>
 
         {data.models.length > 0 && (
-          <section aria-labelledby="models" className="mb-10">
-            <h2 id="models" className="mb-4 font-display text-heading font-bold">
-              Answer models
-            </h2>
-            <div tabIndex={0} role="region" aria-labelledby="models" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
+          <Turn id="models" question="Does it matter which model I pick?" title="Answer models">
+            <div tabIndex={0} role="region" aria-labelledby="models" className="panel mt-10 overflow-x-auto rounded-xl p-2 sm:p-4">
               <table className="w-full text-small">
-                <thead className="bg-well">
+                <thead className="text-graphite">
                   <tr>
                     <th scope="col" className="text-left p-3 font-semibold">
                       Model
@@ -168,9 +170,9 @@ export default function BenchmarksPage() {
                 </thead>
                 <tbody>
                   {(data.models as Record<string, unknown>[]).map((m) => (
-                    <tr key={String(m.model)} className="border-t border-rule">
+                    <tr key={String(m.model)} className="border-t border-line/25">
                       <th scope="row" className="text-left p-3 font-normal">
-                        <a href={REPO + String(m.report)} className="hover:text-ink">
+                        <a href={REPO + String(m.report)} className="text-ink underline decoration-line underline-offset-4 hover:decoration-current">
                           {String(m.model)}
                         </a>
                       </th>
@@ -182,17 +184,14 @@ export default function BenchmarksPage() {
                 </tbody>
               </table>
             </div>
-          </section>
+          </Turn>
         )}
 
         {data.speed.length > 0 && (
-          <section aria-labelledby="speed">
-            <h2 id="speed" className="mb-4 font-display text-heading font-bold">
-              Reading speed on 2 CPU cores (M4)
-            </h2>
-            <div tabIndex={0} role="region" aria-labelledby="speed" className="overflow-x-auto rounded-lg border border-rule bg-sheet">
+          <Turn id="speed" question="How fast do you read?" title="Reading speed on 2 CPU cores (M4)">
+            <div tabIndex={0} role="region" aria-labelledby="speed" className="panel mt-10 overflow-x-auto rounded-xl p-2 sm:p-4">
               <table className="w-full text-small">
-                <thead className="bg-well">
+                <thead className="text-graphite">
                   <tr>
                     <th scope="col" className="text-left p-3 font-semibold">
                       Document
@@ -213,7 +212,7 @@ export default function BenchmarksPage() {
                 </thead>
                 <tbody>
                   {(data.speed as Record<string, unknown>[]).map((s) => (
-                    <tr key={String(s.document)} className="border-t border-rule">
+                    <tr key={String(s.document)} className="border-t border-line/25">
                       <th scope="row" className="text-left p-3 font-normal">
                         {String(s.document)}
                       </th>
@@ -226,10 +225,8 @@ export default function BenchmarksPage() {
                 </tbody>
               </table>
             </div>
-          </section>
+          </Turn>
         )}
-      </main>
-      <Footer />
-    </div>
+    </PublicPage>
   );
 }

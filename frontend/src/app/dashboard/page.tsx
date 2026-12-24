@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import ChatInput, { type SearchScope } from "@/components/chat/ChatInput";
@@ -9,11 +9,13 @@ import DocumentChip from "@/components/chat/DocumentChip";
 import { EvidenceDock, EvidenceProvider, useEvidence } from "@/components/chat/EvidenceView";
 import ProcessingProgressMessage from "@/components/chat/ProcessingProgressMessage";
 import StarterQuestions from "@/components/chat/StarterQuestions";
-import WelcomeState from "@/components/chat/WelcomeState";
+import { WelcomeChoices, WelcomeTitle } from "@/components/chat/WelcomeState";
+import Sky from "@/components/landing/Sky";
 import AppShell from "@/components/layout/AppShell";
 import { LibraryProvider, useLibrary } from "@/components/layout/Library";
 import Icon from "@/components/ui/Icon";
 import IconButton from "@/components/ui/IconButton";
+import { useAuth } from "@/context/AuthContext";
 import { useChat } from "@/hooks/useChat";
 import { useUpload } from "@/hooks/useUpload";
 import { displayFileName } from "@/lib/boxes";
@@ -37,6 +39,7 @@ export default function DashboardPage() {
 
 function Chat() {
   const search = useSearchParams();
+  const { isAuthenticated } = useAuth();
   const { documents, refreshThreads, refreshDocuments } = useLibrary();
   const { messages, isLoading, error: chatError, threadId, activeDocId, send, loadThread, newChat, answerLocally } = useChat();
   const {
@@ -95,13 +98,14 @@ function Chat() {
   // a chat opened from a link (/dashboard?thread=...), or a file chosen on another page
   const opened = useRef(false);
   useEffect(() => {
-    if (opened.current) return;
+    // the account's saved chats and reports are known only once it is signed in
+    if (opened.current || !isAuthenticated) return;
     opened.current = true;
     const id = search.get("thread");
     // after this render: opening a chat sets state
     if (id) setTimeout(() => void handleSelectThread(id), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated]);
   useEffect(() => {
     if (!pendingFile) return;
     const file = pendingFile;
@@ -138,6 +142,25 @@ function Chat() {
     setThreadDocument(threadId, doc);
   };
 
+  /** nothing asked and no report chosen: the first screen of a new chat */
+  const opening = messages.length === 0 && !isCurrentThreadUploading && !activeDoc && !search.get("thread");
+
+  // the question box glides from the middle to the bottom when the conversation starts, as on the homepage
+  const boxRef = useRef<HTMLDivElement>(null);
+  const boxTop = useRef<{ opening: boolean; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top;
+    const was = boxTop.current;
+    boxTop.current = { opening, top };
+    if (!was || was.opening === opening || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    box.animate([{ transform: `translateY(${was.top - top}px)` }, { transform: "none" }], {
+      duration: 800,
+      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    });
+  });
+
   // what a screen reader hears when an answer finishes
   const last = messages[messages.length - 1];
   const announcement = isLoading
@@ -154,6 +177,8 @@ function Chat() {
     <AppShell
       title={title}
       fullBleed
+      hideTitle={opening}
+      backdrop={opening && <Sky className="-z-10" />}
       rail={{
         activeThreadId: threadId,
         onSelectThread: handleSelectThread,
@@ -165,7 +190,7 @@ function Chat() {
       {activeError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-2 border-b border-query/40 bg-query-wash px-4 py-2 text-small text-query sm:px-6"
+          className="flex items-center justify-between gap-2 bg-query-wash px-4 py-2 text-small text-query sm:px-6"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Icon name="error" size={18} />
@@ -176,13 +201,15 @@ function Chat() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <section ref={scrollRef} aria-label="Conversation" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
-            <div className="flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10">
-              {messages.length === 0 && !isCurrentThreadUploading && !activeDoc && (
-                <WelcomeState documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
-              )}
-
+        <div className={`flex min-w-0 flex-1 flex-col ${opening ? "overflow-y-auto" : ""}`}>
+          {/* the first screen centres its line and the question box; a conversation fills the height above the box */}
+          <section
+            ref={scrollRef}
+            aria-label="Conversation"
+            className={opening ? "mt-auto shrink-0" : "flex min-h-0 flex-1 flex-col items-center overflow-y-auto"}
+          >
+            {opening && <WelcomeTitle documents={documents} />}
+            <div className={opening ? "hidden" : "flex w-full max-w-reading flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10"}>
               {isCurrentThreadUploading && (uploadingNow || uploadState === "error") ? (
                 <ProcessingProgressMessage
                   fileName={selectedFile?.name || "Document.pdf"}
@@ -213,6 +240,7 @@ function Chat() {
             {announcement}
           </p>
 
+          <div ref={boxRef} className="relative z-30">
           <ChatInput
             onSend={handleSend}
             isLoading={isLoading}
@@ -224,7 +252,14 @@ function Chat() {
             hasReport={!!(activeDoc?.document_id || activeDocId)}
             strict={strict}
             onStrict={setStrict}
+            opening={opening}
           />
+          </div>
+          {opening && (
+            <div className="mb-auto shrink-0">
+              <WelcomeChoices documents={documents} onPickDocument={handlePickDocument} onUpload={handleUpload} />
+            </div>
+          )}
         </div>
         <EvidenceDock />
       </div>

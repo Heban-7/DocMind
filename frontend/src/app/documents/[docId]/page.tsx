@@ -135,7 +135,7 @@ function DocumentView({ docId }: { docId: string }) {
       }
     >
       <ErrorNote message={error} />
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-5">
         <Card className="h-[78vh] !p-0 overflow-hidden">
           <PdfPageViewer
             docId={docId}
@@ -155,7 +155,7 @@ function DocumentView({ docId }: { docId: string }) {
                 type="button"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className={`px-3 py-1.5 rounded-md text-small ${tab === t ? "bg-brand-wash text-brand font-bold" : "hover:bg-well "}`}
+                className={`rounded-full px-4 py-2 text-small font-bold ${tab === t ? "bg-highlight-wash text-brand-strong" : "text-graphite hover:bg-line/20 hover:text-ink"}`}
               >
                 {t === "fields" ? "Fields" : "How each page was read"}
               </button>
@@ -173,7 +173,7 @@ function DocumentView({ docId }: { docId: string }) {
                       setSchema(e.target.value);
                       load(e.target.value);
                     }}
-                    className="px-2 py-1.5 rounded-md border border-line bg-transparent text-small text-ink"
+                    className="rounded-md border border-line bg-paper px-3 py-2 text-small text-ink"
                   >
                     {schemas.map((s) => (
                       <option key={s.name} value={s.name}>{s.label}</option>
@@ -184,17 +184,17 @@ function DocumentView({ docId }: { docId: string }) {
                   type="button"
                   onClick={start}
                   disabled={!schema || starting || running || doc?.status !== "indexed"}
-                  className="px-3 py-1.5 rounded-md bg-brand text-on-brand text-small font-bold disabled:opacity-40"
+                  className="h-9 rounded-full bg-action px-4 text-small font-bold text-on-action hover:bg-action-strong disabled:opacity-40"
                   title={doc?.status !== "indexed" ? "The document is still being read" : undefined}
                 >
                   {running ? "Reading the fields…" : sameSchema ? "Read again" : "Read the fields"}
                 </button>
                 {sameSchema && extraction.status === "done" && (
                   <div className="ml-auto flex gap-1">
-                    <button type="button" onClick={() => downloadExport(schema, "csv", [docId]).catch((e) => setError(e.message))} className="px-2 py-1.5 rounded-md border border-line text-caption">
+                    <button type="button" onClick={() => downloadExport(schema, "csv", [docId]).catch((e) => setError(e.message))} className="h-9 rounded-full border border-line px-3.5 text-caption font-bold hover:bg-well">
                       CSV
                     </button>
-                    <button type="button" onClick={() => downloadExport(schema, "xlsx", [docId]).catch((e) => setError(e.message))} className="px-2 py-1.5 rounded-md border border-line text-caption">
+                    <button type="button" onClick={() => downloadExport(schema, "xlsx", [docId]).catch((e) => setError(e.message))} className="h-9 rounded-full border border-line px-3.5 text-caption font-bold hover:bg-well">
                       Excel
                     </button>
                   </div>

@@ -6,7 +6,6 @@ import remarkGfm from "remark-gfm";
 import { useEvidence } from "./EvidenceView";
 import ProvenanceBadge from "./ProvenanceBadge";
 import { EvidenceMark } from "@/components/ui/Evidence";
-import Icon from "@/components/ui/Icon";
 import IconButton from "@/components/ui/IconButton";
 import type { AnswerUsage, ChatMessageUI, ProvenanceCitation } from "@/lib/types";
 
@@ -47,9 +46,7 @@ export default function ChatMessage({ message }: ChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end">
-        <div className="max-w-[80%] rounded-lg rounded-br-sm bg-brand px-5 py-3 text-on-brand">
-          <p className="whitespace-pre-wrap text-on-brand">{message.content}</p>
-        </div>
+        <p className="bubble whitespace-pre-wrap">{message.content}</p>
       </div>
     );
   }
@@ -58,25 +55,19 @@ export default function ChatMessage({ message }: ChatMessageProps) {
   const answered = message.status !== "not_found" && message.status !== "no_document";
   // while the answer streams it is plain text; the checked answer brings its marks
   const text = !answered || message.stage ? message.content : withMarks(message.marked || pageMarks(message.content, cites));
-  const checking = !!message.content && message.stage === "check";
+  const working = !message.content || !!message.stage;
 
   return (
     <div className="flex flex-col items-start">
       <div className="w-full max-w-prose space-y-3">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand">
-            <Icon name="auto_awesome" size={16} className="text-on-ink" />
-          </span>
-          <span className="text-small font-bold text-ink">DocMind</span>
-        </div>
+        {/* blue and beating while the answer is on its way, gold once it is here */}
+        <p className="flex items-center gap-2.5 text-small text-graphite">
+          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${working ? "animate-beat bg-line" : "bg-action"}`} />
+          {working ? `${STAGE_WORDS[message.stage || ""] || "Starting"}…` : "DocMind"}
+        </p>
 
-        <div className="space-y-3 text-ink">
-          {!message.content ? (
-            <p className="flex items-center gap-2 py-1 text-small text-graphite">
-              <Icon name="progress_activity" size={16} className="animate-spin" />
-              {STAGE_WORDS[message.stage || ""] || "Starting"}…
-            </p>
-          ) : (
+        <div className="space-y-4 text-ink">
+          {message.content && (
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -112,9 +103,9 @@ export default function ChatMessage({ message }: ChatMessageProps) {
                     </a>
                   );
                 },
-                p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
-                ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>,
-                ol: ({ children }) => <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>,
+                p: ({ children }) => <p className="mb-4 font-display text-lead font-medium last:mb-0">{children}</p>,
+                ul: ({ children }) => <ul className="my-3 list-disc space-y-1.5 pl-6 font-display text-lead">{children}</ul>,
+                ol: ({ children }) => <ol className="my-3 list-decimal space-y-1.5 pl-6 font-display text-lead">{children}</ol>,
                 h1: ({ children }) => <h3 className="my-3 text-title font-bold">{children}</h3>,
                 h2: ({ children }) => <h3 className="my-2 text-body font-bold">{children}</h3>,
                 h3: ({ children }) => <h4 className="my-1 text-body font-bold">{children}</h4>,
@@ -135,13 +126,6 @@ export default function ChatMessage({ message }: ChatMessageProps) {
             >
               {text}
             </ReactMarkdown>
-          )}
-
-          {checking && (
-            <p className="flex items-center gap-2 text-caption text-graphite">
-              <Icon name="progress_activity" size={14} className="animate-spin" />
-              {STAGE_WORDS.check}…
-            </p>
           )}
 
           {cites.length > 0 && (

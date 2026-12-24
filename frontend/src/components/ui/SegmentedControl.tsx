@@ -28,7 +28,7 @@ export default function SegmentedControl<T extends string>({ label, options, val
     refs.current[(i + options.length) % options.length]?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-line bg-sheet p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full p-0.5 ring-1 ring-line/60">
       {options.map((o, i) => {
         const on = o.value === value;
         return (
@@ -51,9 +51,9 @@ export default function SegmentedControl<T extends string>({ label, options, val
                 pick(i - 1);
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-sm font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full font-bold transition-colors ${
               size === "sm" ? "h-7 px-2.5 text-caption" : "h-8 px-3 text-small"
-            } ${on ? "bg-brand text-on-brand" : "text-graphite hover:text-ink hover:bg-well"}`}
+            } ${on ? "bg-highlight-wash text-brand-strong" : "text-graphite hover:bg-line/20 hover:text-ink"}`}
           >
             {o.icon && <Icon name={o.icon} size={size === "sm" ? 14 : 16} />}
             {o.label}

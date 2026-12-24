@@ -59,9 +59,9 @@ export default function FileDropzone({ onUpload, uploadState, compact = false }:
           setIsDragging(false);
           take(e.dataTransfer.files[0]);
         }}
-        className={`w-full rounded-md border-2 border-dashed text-ink transition-colors disabled:cursor-progress disabled:opacity-60 ${
-          compact ? "flex items-center gap-2 px-3 py-2 text-left" : "p-4 text-center"
-        } ${isDragging ? "border-brand bg-brand-wash" : "border-line hover:border-brand hover:bg-well"}`}
+        className={`w-full rounded-lg border border-dashed text-ink transition-colors disabled:cursor-progress disabled:opacity-60 ${
+          compact ? "flex items-center gap-3 px-3.5 py-2.5 text-left" : "p-4 text-center"
+        } ${isDragging ? "border-brand bg-brand-wash" : "border-line hover:border-brand hover:bg-line/15"}`}
       >
         <Icon name="upload_file" size={compact ? 18 : 24} className={`text-graphite ${compact ? "" : "mx-auto mb-1"}`} />
         <span className={compact ? "min-w-0" : "block"}>

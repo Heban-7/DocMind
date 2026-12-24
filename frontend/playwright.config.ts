@@ -1,9 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Checks of the public pages against a production build: accessibility
- * (axe, WCAG 2.2 A and AA) at three widths in both themes, a screenshot of
- * each for a person to look at, and a page-weight budget.
+ * Checks against a production build: accessibility (axe, WCAG 2.2 A and AA) of
+ * the public pages at three widths and of the signed-in pages at two, in both
+ * their themes and with a stand-in for the API, a screenshot of each for a
+ * person to look at, and a page-weight budget.
  *
  *   npm run build && npm run test:e2e
  *

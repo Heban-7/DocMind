@@ -9,35 +9,35 @@ interface ThemeCtx {
   toggle: () => void;
 }
 
-const ThemeContext = createContext<ThemeCtx>({ theme: "light", toggle: () => {} });
-const CHANGED = "docmind-theme";
+const ThemeContext = createContext<ThemeCtx>({ theme: "dark", toggle: () => {} });
+/** Where the choice is kept, and the event that tells this tab about it. The script in app/layout.tsx reads the same key. */
+const THEME_KEY = "docmind-theme";
 
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
+/** Dark blue and gold, unless this person chose the light version. */
 function readTheme(): Theme {
   try {
-    const saved = localStorage.getItem("theme");
-    if (saved === "dark" || saved === "light") return saved;
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
   } catch {
-    // storage blocked: follow the system
+    return "dark"; // storage blocked
   }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener("storage", onChange);
-  window.addEventListener(CHANGED, onChange);
+  window.addEventListener(THEME_KEY, onChange);
   return () => {
     window.removeEventListener("storage", onChange);
-    window.removeEventListener(CHANGED, onChange);
+    window.removeEventListener(THEME_KEY, onChange);
   };
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // the saved theme (or the system's), shared by every tab
-  const theme = useSyncExternalStore<Theme>(subscribe, readTheme, () => "light");
+  // shared by every tab
+  const theme = useSyncExternalStore<Theme>(subscribe, readTheme, () => "dark");
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -46,11 +46,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const toggle = useCallback(() => {
     try {
-      localStorage.setItem("theme", readTheme() === "light" ? "dark" : "light");
+      localStorage.setItem(THEME_KEY, readTheme() === "light" ? "dark" : "light");
     } catch {
       // storage blocked: the change lasts for this page only
     }
-    window.dispatchEvent(new Event(CHANGED));
+    window.dispatchEvent(new Event(THEME_KEY));
   }, []);
 
   return <ThemeContext.Provider value={{ theme, toggle }}>{children}</ThemeContext.Provider>;

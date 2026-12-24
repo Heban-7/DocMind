@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import { sampleReportFile } from "@/lib/api";
 import { displayFileName } from "@/lib/boxes";
@@ -17,20 +16,36 @@ interface WelcomeStateProps {
   onUpload: (file: File) => void;
 }
 
+const isReady = (d: DocumentInfo) => d.status === "indexed" || d.searchable;
+
 /**
- * The empty chat. With no report yet it offers two ways in: upload one, or try
- * the sample. With reports it offers them, so the first question has something
- * to answer from.
+ * The first screen of a new chat is the homepage's: a line in the middle of
+ * the sky, the question box under it, and under the box (WelcomeChoices) what
+ * to start with.
  */
-export default function WelcomeState({ documents, onPickDocument, onUpload }: WelcomeStateProps) {
+export function WelcomeTitle({ documents }: Pick<WelcomeStateProps, "documents">) {
+  if (documents === null) return null;
+  const [title, text] =
+    documents.length === 0
+      ? ["Hand over the first report.", "Upload a PDF, such as an annual report or audited statements. DocMind reads every page, then answers your questions."]
+      : documents.some(isReady)
+        ? ["What do you want to know?", "Choose the report you want to ask, or ask all of them at once."]
+        : ["Your reports are being read.", "You can ask about each one as soon as it is ready."];
+  return (
+    <div className="mx-auto max-w-reading px-4 pt-10 pb-8 text-center sm:px-6" id="welcome-state">
+      <h2 className="font-display text-display font-semibold">{title}</h2>
+      <p className="mx-auto mt-4 max-w-xl text-lead text-ink/85">{text}</p>
+    </div>
+  );
+}
+
+/** Under the question box: the reports to choose from or, with none yet, a way to add one. */
+export function WelcomeChoices({ documents, onPickDocument, onUpload }: WelcomeStateProps) {
   const input = useRef<HTMLInputElement>(null);
   const [sampleError, setSampleError] = useState<string | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
-  const ready = (documents || []).filter((d) => d.status === "indexed" || d.searchable);
 
-  if (documents === null) {
-    return <div className="mb-12 h-24" aria-hidden="true" />;
-  }
+  if (documents === null) return null;
 
   const useSample = async () => {
     setSampleError(null);
@@ -46,14 +61,7 @@ export default function WelcomeState({ documents, onPickDocument, onUpload }: We
 
   if (documents.length === 0) {
     return (
-      <section className="mb-12 max-w-prose" aria-labelledby="welcome-title" id="welcome-state">
-        <h2 id="welcome-title" className="mb-3 text-heading font-bold text-ink">
-          Start with a report
-        </h2>
-        <p className="mb-6 text-ink">
-          Upload a PDF, such as an annual report or audited statements. DocMind reads every page, then answers your questions and boxes each figure it
-          cites on the page that prints it.
-        </p>
+      <div className="px-4 pt-4 pb-10 sm:px-6">
         <input
           ref={input}
           type="file"
@@ -67,57 +75,41 @@ export default function WelcomeState({ documents, onPickDocument, onUpload }: We
             e.target.value = "";
           }}
         />
-        <div className="flex flex-wrap gap-3">
-          <Button icon="upload_file" onClick={() => input.current?.click()}>
+        <div className="flex flex-wrap justify-center gap-2.5">
+          <button type="button" onClick={() => input.current?.click()} className="suggestion">
+            <Icon name="upload_file" size={18} />
             Upload a report
-          </Button>
-          <Button variant="secondary" icon="description" onClick={useSample} disabled={loadingSample}>
-            {loadingSample ? "Loading the sample…" : "Use a sample report"}
-          </Button>
-        </div>
-        <p className="mt-3 text-small text-graphite">
-          The sample is a four-page annual report of a fictional company. Reading it takes under a minute.{" "}
-          <Link href="/demo" className="font-bold text-ink underline underline-offset-2">
-            See answers already given about it
+          </button>
+          <button type="button" onClick={useSample} disabled={loadingSample} className="suggestion">
+            <Icon name="description" size={18} />
+            {loadingSample ? "Loading the sample…" : "Use a four-page sample report"}
+          </button>
+          <Link href="/demo" className="suggestion">
+            See the demo
           </Link>
-          .
-        </p>
+        </div>
         {sampleError && (
-          <p role="alert" className="mt-3 text-small text-query">
+          <p role="alert" className="mx-auto mt-4 w-fit rounded-md bg-query-wash px-4 py-2 text-small text-query">
             {sampleError}
           </p>
         )}
-      </section>
+      </div>
     );
   }
 
   return (
-    <section className="mb-12" aria-labelledby="welcome-title" id="welcome-state">
-      <h2 id="welcome-title" className="mb-3 text-heading font-bold text-ink">
-        Which report is this about?
-      </h2>
-      {ready.length > 0 ? (
-        <>
-          <p className="mb-4 text-ink">Choose a report, then ask your question.</p>
-          <ul className="flex flex-wrap gap-2">
-            {ready.slice(0, 6).map((d) => (
-              <li key={d.document_id}>
-                <button
-                  type="button"
-                  onClick={() => onPickDocument(d)}
-                  className="flex max-w-88 items-center gap-2 rounded-md border border-line bg-sheet px-3 py-2 text-small text-ink hover:border-ink"
-                >
-                  <Icon name="description" size={18} className="shrink-0 text-graphite" />
-                  <span className="truncate">{displayFileName(d.file_name)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-small text-graphite">Or choose All reports under the question box to search every report at once.</p>
-        </>
-      ) : (
-        <p className="text-ink">Your reports are still being read. You can ask about each one once it is ready.</p>
-      )}
-    </section>
+    <ul aria-label="Your reports" className="mx-auto flex max-w-4xl flex-wrap justify-center gap-2.5 px-4 pt-4 pb-10 sm:px-6">
+      {documents
+        .filter(isReady)
+        .slice(0, 6)
+        .map((d) => (
+          <li key={d.document_id} className="max-w-full">
+            <button type="button" onClick={() => onPickDocument(d)} className="suggestion">
+              <Icon name="description" size={18} className="shrink-0" />
+              <span className="max-w-72 truncate">{displayFileName(d.file_name)}</span>
+            </button>
+          </li>
+        ))}
+    </ul>
   );
 }

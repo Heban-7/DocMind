@@ -27,7 +27,7 @@ export default function Toast({ message, tone = "neutral", onDone, duration = 40
       className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex justify-end pointer-events-none"
     >
       {message && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-rule bg-sheet text-ink shadow-dialog px-4 py-3 text-small max-w-md">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-lg bg-sheet text-ink shadow-dialog px-4 py-3 text-small max-w-md">
           <Icon
             name={tone === "query" ? "error" : tone === "tick" ? "check_circle" : "info"}
             className={tone === "query" ? "text-query" : tone === "tick" ? "text-tick" : "text-graphite"}

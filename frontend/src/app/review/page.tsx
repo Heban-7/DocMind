@@ -40,10 +40,10 @@ export default function ReviewPage() {
           {schemas.map((s) => (
             <div key={s.name} className="flex items-center gap-1 text-caption">
               <span className="text-graphite">{s.label}:</span>
-              <button type="button" onClick={() => downloadExport(s.name, "csv").catch((e) => setError(e.message))} className="px-2 py-1 rounded-md border border-line">
+              <button type="button" onClick={() => downloadExport(s.name, "csv").catch((e) => setError(e.message))} className="rounded-full border border-line px-3.5 py-1.5 font-bold hover:bg-well">
                 CSV
               </button>
-              <button type="button" onClick={() => downloadExport(s.name, "xlsx").catch((e) => setError(e.message))} className="px-2 py-1 rounded-md border border-line">
+              <button type="button" onClick={() => downloadExport(s.name, "xlsx").catch((e) => setError(e.message))} className="rounded-full border border-line px-3.5 py-1.5 font-bold hover:bg-well">
                 Excel
               </button>
             </div>
@@ -87,7 +87,7 @@ export default function ReviewPage() {
                       </div>
                       <Link
                         href={`/documents/${f.document_id}?schema=${encodeURIComponent(f.schema)}&field=${encodeURIComponent(f.field)}`}
-                        className="text-caption text-ink hover:underline self-center"
+                        className="self-center text-caption font-bold text-brand underline underline-offset-2 hover:no-underline"
                       >
                         {f.page ? `See page ${f.page}` : "Open the document"}
                       </Link>

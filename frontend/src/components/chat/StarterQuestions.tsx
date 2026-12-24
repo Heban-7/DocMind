@@ -36,27 +36,22 @@ export default function StarterQuestions({ docId, onAsk, questions: given, hideL
   const questions = given ?? (loaded?.docId === docId ? loaded.questions : null);
 
   return (
-    <section aria-labelledby="starter-title" className="mb-10 space-y-4">
-      <h2 id="starter-title" className="text-title font-bold text-ink">
-        Try asking
+    <section aria-labelledby="starter-title" className="mt-auto mb-6 space-y-5">
+      <h2 id="starter-title" className="font-display text-display font-semibold">
+        Ask it something.
       </h2>
       {questions === null ? (
-        <ul className="space-y-2" aria-hidden="true">
+        <ul className="flex flex-wrap gap-2.5" aria-hidden="true">
           {[0, 1, 2].map((i) => (
-            <li key={i} className="h-11 animate-pulse rounded-md bg-well" />
+            <li key={i} className="h-12 w-72 animate-pulse rounded-full bg-well" />
           ))}
         </ul>
       ) : (
-        <ul className="space-y-2">
+        <ul className="flex flex-wrap gap-2.5">
           {questions.map((q) => (
             <li key={q}>
-              <button
-                type="button"
-                onClick={() => onAsk(q)}
-                className="flex w-full items-center gap-3 rounded-md border border-rule bg-sheet px-4 py-3 text-left text-ink hover:border-ink"
-              >
-                <Icon name="chat_bubble" size={18} className="shrink-0 text-graphite" />
-                <span>{q}</span>
+              <button type="button" onClick={() => onAsk(q)} className="suggestion">
+                {q}
               </button>
             </li>
           ))}

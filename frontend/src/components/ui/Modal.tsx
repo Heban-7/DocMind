@@ -92,8 +92,8 @@ export default function Modal({ open, onClose, title, hideTitle, className = "",
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-sheet border-rule shadow-dialog outline-none ${
-          drawer ? "h-full w-75 max-w-[85vw] border-r overflow-y-auto" : sheet ? "sm:border sm:rounded-md" : "border rounded-md"
+        className={`bg-sheet shadow-dialog outline-none ${
+          drawer ? "h-full w-75 max-w-[85vw] overflow-y-auto" : sheet ? "sm:rounded-lg" : "rounded-lg"
         } ${className}`}
       >
         <h2 id={titleId} className={hideTitle ? "sr-only" : "text-title font-bold text-ink"}>

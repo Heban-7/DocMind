@@ -1,76 +1,64 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { PUBLIC_PAGES, THEMES, WCAG_TAGS, WIDTHS } from "./pages";
+import { mockApi } from "./app-api";
+import { open, sideways, violations, SHOTS } from "./checks";
+import { PUBLIC_PAGES, WIDTHS } from "./pages";
 
-const SHOTS = "e2e-screenshots";
-
-async function open(page: Page, path: string, theme: string, size: { width: number; height: number }) {
-  await page.setViewportSize(size);
-  await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light", reducedMotion: "reduce" });
-  await page.addInitScript((t) => window.localStorage.setItem("theme", t), theme);
-  await page.goto(path);
-  await page.waitForLoadState("networkidle");
-  await page.evaluate(() => document.fonts.ready);
-}
-
-/** One line per rule broken, with the first few elements that break it. */
-async function violations(page: Page): Promise<string[]> {
-  const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  return result.violations.map(
-    (v) =>
-      `${v.id} (${v.impact}): ${v.nodes.length} element(s), e.g. ${v.nodes
-        .slice(0, 3)
-        .map((n) => n.target.join(" "))
-        .join(" | ")}`,
-  );
-}
+// the sign-in page asks the API whether it is up
+test.beforeEach(({ page }) => mockApi(page));
 
 for (const p of PUBLIC_PAGES) {
-  for (const theme of THEMES) {
-    for (const size of WIDTHS) {
-      test(`${p.name} at ${size.width} px, ${theme}`, async ({ page }) => {
-        await open(page, p.path, theme, size);
+  for (const size of WIDTHS) {
+    test(`${p.name} at ${size.width} px`, async ({ page }) => {
+      await open(page, p.path, size);
+      expect(await sideways(page), "the page should not scroll sideways").toBeLessThanOrEqual(0);
 
-        const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        expect(sideways, "the page should not scroll sideways").toBeLessThanOrEqual(0);
+      // for a person to look at; there are no pixel baselines to compare against
+      await page.screenshot({ path: `${SHOTS}/${p.name}-${size.width}.png`, fullPage: true });
 
-        // for a person to look at; there are no pixel baselines to compare against
-        await page.screenshot({ path: `${SHOTS}/${p.name}-${size.width}-${theme}.png`, fullPage: true });
-
-        expect(await violations(page)).toEqual([]);
-      });
-    }
+      expect(await violations(page)).toEqual([]);
+    });
   }
+
+  test(`${p.name} looks the same when the app is set to light`, async ({ page }) => {
+    const colours = () =>
+      page.evaluate(() => {
+        const s = getComputedStyle(document.documentElement);
+        return ["--color-paper", "--color-ink", "--color-action"].map((name) => s.getPropertyValue(name));
+      });
+    await open(page, p.path, WIDTHS[2], "dark");
+    const dark = await colours();
+    await page.evaluate(() => window.localStorage.setItem("docmind-theme", "light"));
+    await open(page, p.path, WIDTHS[2], "light");
+    expect(await colours()).toEqual(dark);
+  });
 }
 
 // The evidence for a mark opens docked beside the answer on a wide screen and
 // over it on a phone: check both states as well.
 for (const size of [WIDTHS[0], WIDTHS[2]]) {
-  for (const theme of THEMES) {
-    test(`demo evidence open at ${size.width} px, ${theme}`, async ({ page }) => {
-      await open(page, "/demo", theme, size);
-      await page
-        .locator("main")
-        .getByRole("button", { name: /^Evidence 2, page/ })
-        .first()
-        .click();
-      await expect(page.getByText(/matched on this page/).first()).toBeVisible();
-      // the page is drawn, with its box on it
-      await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".document-page [data-evidence-box]").first()).toBeVisible();
-      await page.waitForLoadState("networkidle");
-      await page.screenshot({ path: `${SHOTS}/demo-evidence-${size.width}-${theme}.png` });
-      expect(await violations(page)).toEqual([]);
-    });
-  }
+  test(`demo evidence open at ${size.width} px`, async ({ page }) => {
+    await open(page, "/demo", size);
+    await page
+      .locator("main")
+      .getByRole("button", { name: /^Evidence 2, page/ })
+      .first()
+      .click();
+    await expect(page.getByText(/matched on this page/).first()).toBeVisible();
+    // the page is drawn, with its box on it
+    await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".document-page [data-evidence-box]").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.screenshot({ path: `${SHOTS}/demo-evidence-${size.width}.png` });
+    expect(await violations(page)).toEqual([]);
+  });
 }
 
 // Asking on the homepage turns the first screen into the conversation, and
 // the scene below it shows its captions one at a time: check those states too.
 for (const size of [WIDTHS[0], WIDTHS[2]]) {
   test(`homepage conversation at ${size.width} px`, async ({ page }) => {
-    await open(page, "/", "light", size);
+    await open(page, "/", size);
     await page.getByRole("button", { name: "How much did revenue grow?" }).click();
 
     const conversation = page.getByRole("group", { name: "Conversation" });
@@ -102,7 +90,7 @@ for (const size of [WIDTHS[0], WIDTHS[2]]) {
   });
 
   test(`homepage refinery at ${size.width} px`, async ({ page }) => {
-    await open(page, "/", "light", size);
+    await open(page, "/", size);
     const scrollThrough = (share: number) =>
       page.evaluate((at) => {
         const ride = document.getElementById("refinery")!;
@@ -128,12 +116,57 @@ for (const size of [WIDTHS[0], WIDTHS[2]]) {
 }
 
 test("homepage sends a question it has no answer to towards an account", async ({ page }) => {
-  await open(page, "/", "light", WIDTHS[2]);
+  await open(page, "/", WIDTHS[2]);
   await page.getByLabel("Your question").fill("What will the weather be?");
   await page.getByLabel("Your question").press("Enter");
   const conversation = page.getByRole("group", { name: "Conversation" });
   await expect(conversation.getByText("4 saved answers")).toBeVisible();
   await expect(conversation.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/login?mode=register");
+});
+
+// The logo and Home are links to the page you are already on, so they have to
+// end the conversation themselves; Back does the same.
+for (const [way, size] of [
+  ["logo", WIDTHS[2]],
+  ["Home", WIDTHS[2]],
+  ["Back", WIDTHS[2]],
+  ["logo", WIDTHS[0]],
+  ["Home in the menu", WIDTHS[0]],
+  ["Back", WIDTHS[0]],
+] as const) {
+  test(`homepage returns to its first screen with ${way} at ${size.width} px`, async ({ page }) => {
+    await open(page, "/", size);
+    const heading = page.getByRole("heading", { level: 1 });
+    const conversation = page.getByRole("group", { name: "Conversation" });
+    // twice: the first visit back must not use up the second
+    for (const question of ["How much did revenue grow?", "How much did revenue grow?"]) {
+      await page.getByRole("button", { name: question }).click();
+      await expect(conversation.getByText("Every figure matches its page")).toBeVisible();
+      await expect(heading).toBeHidden();
+
+      if (way === "logo") await page.getByRole("banner").getByRole("link", { name: "DocMind", exact: true }).click();
+      if (way === "Home") await page.getByRole("banner").getByRole("link", { name: "Home" }).click();
+      if (way === "Back") await page.goBack();
+      if (way === "Home in the menu") {
+        await page.getByRole("button", { name: "Open the menu" }).click();
+        await page.getByRole("dialog").getByRole("link", { name: "Home" }).click();
+      }
+
+      await expect(heading).toBeVisible();
+      await expect(conversation).toBeHidden();
+      await expect(page.getByLabel("Your question")).toHaveValue("");
+      await expect(page).toHaveURL(/\/$/);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    }
+  });
+}
+
+test("homepage logo goes back to the top from further down", async ({ page }) => {
+  await open(page, "/", WIDTHS[2]);
+  await page.getByRole("link", { name: "GitHub" }).last().scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  await page.getByRole("banner").getByRole("link", { name: "DocMind", exact: true }).dispatchEvent("click");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 // With motion on, the counting number and the swapping card texts must not push

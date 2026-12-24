@@ -31,12 +31,12 @@ export function EvidenceMark({ n, state = "unchecked", where, onOpen, pressed }:
   const body = (
     <>
       <span>{n}</span>
-      {state === "checked" && <Icon name="check" size={12} className={pressed ? "" : "text-tick"} />}
+      {state === "checked" && <Icon name="check" size={12} className={pressed ? "" : "text-tick group-hover/mark:text-current"} />}
       {state === "failed" && <Icon name="error" size={12} className="text-query" />}
     </>
   );
   const cls =
-    "inline-flex items-center gap-0.5 align-super mx-0.5 rounded-sm border border-highlight-line/60 bg-highlight-wash px-1 text-caption leading-none font-bold text-ink";
+    "group/mark mx-0.5 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-sm bg-highlight-wash px-1.5 align-[0.12em] font-sans text-caption leading-none font-bold text-brand-strong";
   return onOpen ? (
     <button
       type="button"
@@ -44,7 +44,7 @@ export function EvidenceMark({ n, state = "unchecked", where, onOpen, pressed }:
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      className={`${cls} hover:border-highlight-line ${pressed ? "border-highlight-line! bg-highlight! text-black!" : ""}`}
+      className={`${cls} transition-colors hover:bg-action hover:text-on-action ${pressed ? "bg-action! text-on-action!" : ""}`}
     >
       {body}
     </button>
@@ -64,8 +64,6 @@ interface EvidenceBoxProps {
   label?: string;
   /** draw the highlighter across once, when the box first appears */
   draw?: boolean;
-  /** a slower sweep, after the delay in --draw-delay (the landing page's opening) */
-  slow?: boolean;
 }
 
 /**
@@ -73,7 +71,7 @@ interface EvidenceBoxProps {
  * cited figure. Lives inside a `.document-page`, which keeps the light-theme
  * evidence colours because the page itself is always white.
  */
-export function EvidenceBox({ style, n, tone = "primary", label, draw = false, slow = false }: EvidenceBoxProps) {
+export function EvidenceBox({ style, n, tone = "primary", label, draw = false }: EvidenceBoxProps) {
   // spans, so a box can sit inside a paragraph as well as over a page
   return (
     <span
@@ -88,9 +86,7 @@ export function EvidenceBox({ style, n, tone = "primary", label, draw = false, s
       {/* the highlighter fill, drawn across once (reduced motion: shown at once) */}
       {tone === "primary" && (
         <span
-          className={`absolute inset-0 bg-highlight/30 ${draw ? (slow ? "animate-sweep" : "animate-draw") : ""}`}
-          style={slow ? { animationDelay: "var(--draw-delay, 0ms)" } : undefined}
-        />
+          className={`absolute inset-0 bg-highlight/30 ${draw ? "animate-draw" : ""}`} />
       )}
       {/* the number sits outside the box, to its right: figures in a table are
           right-aligned, so the space after a cell is the emptiest, and after a

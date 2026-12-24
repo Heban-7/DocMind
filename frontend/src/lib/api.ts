@@ -27,6 +27,35 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 const TOKEN_KEY = "docmind_access_token";
 
+/* ─── Reaching the server ─── */
+
+/** The API is on this computer: whoever sees an error can start it themselves. */
+export const API_IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(API_BASE);
+
+const OFFLINE = "DocMind's server isn't answering.";
+
+/** No answer at all from the API: it is off, or something between here and there is. */
+export class OfflineError extends Error {
+  constructor() {
+    super(
+      API_IS_LOCAL
+        ? `${OFFLINE} Start it on this computer, then try again.`
+        : `${OFFLINE} Check your connection, or try again in a few minutes.`,
+    );
+    this.name = "OfflineError";
+  }
+}
+
+/** fetch, but a server that cannot be reached is an OfflineError instead of the browser's "Failed to fetch". */
+async function reach(url: string, options?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    if (err instanceof TypeError) throw new OfflineError();
+    throw err;
+  }
+}
+
 /* ─── Token helpers ─── */
 
 export function getStoredToken(): string | null {
@@ -52,7 +81,7 @@ async function authFetch(url: string, options: RequestInit = {}): Promise<Respon
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const res = await fetch(url, { ...options, headers });
+  const res = await reach(url, { ...options, headers });
 
   // On 401, clear token and redirect to login
   if (res.status === 401) {
@@ -83,7 +112,7 @@ function parseApiError(data: ApiErrorBody, status: number, defaultMsg: string): 
 /* ─── Auth API ─── */
 
 export async function registerUser(email: string, password: string): Promise<UserProfile> {
-  const res = await fetch(`${API_BASE}/api/auth/register`, {
+  const res = await reach(`${API_BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -96,7 +125,7 @@ export async function registerUser(email: string, password: string): Promise<Use
 }
 
 export async function loginUser(email: string, password: string): Promise<TokenResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/login`, {
+  const res = await reach(`${API_BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -124,7 +153,7 @@ export async function fetchMe(): Promise<UserProfile> {
 
 /** Send a message from the contact page; anyone may, no account needed. */
 export async function sendContactMessage(message: ContactMessageIn): Promise<void> {
-  const res = await fetch(`${API_BASE}/contact`, {
+  const res = await reach(`${API_BASE}/contact`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(message),
@@ -151,7 +180,7 @@ export async function markContactMessageRead(id: string): Promise<void> {
 
 /* ─── Health ─── */
 export async function checkHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API_BASE}/health`, {
+  const res = await reach(`${API_BASE}/health`, {
     method: "GET",
     cache: "no-store",
   });
@@ -170,7 +199,7 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}/upload`, {
+  const res = await reach(`${API_BASE}/upload`, {
     method: "POST",
     headers,
     body: formData,
@@ -193,7 +222,7 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
 /** Current status and progress of one document. */
 export async function fetchDocumentStatus(docId: string): Promise<DocumentInfo> {
   const token = getStoredToken();
-  const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(docId)}`, {
+  const res = await reach(`${API_BASE}/documents/${encodeURIComponent(docId)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -314,12 +343,8 @@ export async function sendChatMessageStream(
       throw new Error("The connection closed before the answer finished. Please ask again.");
     }
   } catch (err) {
-    const e = err instanceof Error ? err : new Error("Chat stream error");
-    if (e.name === "TypeError" && /fetch|network/i.test(e.message)) {
-      onError(new Error("The server could not be reached. Check that the API is running, then ask again."));
-    } else {
-      onError(e);
-    }
+    // a TypeError here is the connection dropping while the answer streams
+    onError(err instanceof TypeError ? new OfflineError() : err instanceof Error ? err : new Error("Chat stream error"));
   }
 }
 
@@ -483,7 +508,7 @@ export async function fetchSuggestedQuestions(docId: string): Promise<string[]> 
 export const SAMPLE_REPORT_URL = "/demo/sample-annual-report.pdf";
 
 export async function sampleReportFile(): Promise<File> {
-  const res = await fetch(SAMPLE_REPORT_URL);
+  const res = await reach(SAMPLE_REPORT_URL);
   if (!res.ok) throw new Error("The sample report could not be loaded.");
   return new File([await res.blob()], "sample-annual-report.pdf", { type: "application/pdf" });
 }
