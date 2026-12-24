@@ -10,6 +10,7 @@ stops the API and the website. The database container keeps running.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -100,6 +101,20 @@ def start_api() -> subprocess.Popen | None:
     return api
 
 
+def site_packages_current() -> bool:
+    """Whether the installed packages are the ones package-lock.json names (they change with an update of DocMind)."""
+    try:
+        wanted = json.loads((FRONTEND / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+        installed = json.loads((FRONTEND / "node_modules" / ".package-lock.json").read_text(encoding="utf-8"))["packages"]
+    except (OSError, ValueError, KeyError):
+        return False
+    return all(
+        installed[name].get("version") == package.get("version") if name in installed else package.get("optional")
+        for name, package in wanted.items()
+        if name  # "" is the website itself
+    )
+
+
 def start_site() -> subprocess.Popen | None:
     if port_in_use(SITE_PORT):
         say(f"Website: already running on port {SITE_PORT}.")
@@ -107,8 +122,8 @@ def start_site() -> subprocess.Popen | None:
     npm = shutil.which("npm")
     if npm is None:
         stop("Node.js is not installed. The website needs it: https://nodejs.org")
-    if not (FRONTEND / "node_modules").is_dir():
-        say("Website: installing its packages (only the first time)...")
+    if not site_packages_current():
+        say("Website: installing its packages (the first time, and after an update)...")
         if subprocess.run([npm, "install"], cwd=FRONTEND).returncode != 0:
             stop("The website's packages could not be installed. The lines above say why.")
     say("Website: starting...")
