@@ -18,7 +18,7 @@
 
 </div>
 
-> **Status (December 2026):** the V2 rebuild is feature-complete and runs locally; hosting it is the next step. Every number in this README comes from the reproducible evaluation suite in [`evaluation/`](evaluation).
+> **Status (December 2026):** the V2 rebuild is feature-complete. It runs locally with one command, and [`deploy/`](deploy/README.md) puts it online on one small server. Every number in this README comes from the reproducible evaluation suite in [`evaluation/`](evaluation).
 
 ---
 
@@ -30,6 +30,7 @@
 - [Heterogeneous Corpus Benchmarks](#-heterogeneous-corpus-benchmarks)
 - [Repository Directory Structure](#-repository-directory-structure)
 - [Quickstart & Installation Guide](#-quickstart--installation-guide)
+- [Putting it online](#-putting-it-online)
 - [API & CLI Usage Reference](#-api--cli-usage-reference)
 - [The FDE "Master Thinker" Rubric & Compliance](#-the-fde-master-thinker-rubric--compliance)
 - [Contributing & License](#-contributing--license)
@@ -277,6 +278,19 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
+## 🌍 Putting it online
+
+The website runs on Vercel; the API, the worker, Postgres, HTTPS and the nightly backup run on one server with 2 cores and 8 GB of memory, ARM or x86, without a GPU. [`deploy/README.md`](deploy/README.md) goes through it step by step. On the server it comes down to:
+
+```bash
+git clone https://github.com/Heban-7/DocMind.git
+sudo bash DocMind/deploy/setup.sh
+```
+
+A public server has limits on sign-ups, wrong passwords, questions, reports, pages and model money. Every push builds the image for both kinds of processor, starts this same setup and uses it.
+
+---
+
 ## 🔌 API & CLI Usage Reference
 
 ### 1. User Registration & Authentication
@@ -344,7 +358,7 @@ DocMind was designed to satisfy the rigorous Forward Deployed Engineer (FDE) Mas
 
 Contributions are welcome: open an issue or a pull request.
 
-Distributed under the **Apache 2.0 License**.
+Distributed under the [Apache 2.0 License](LICENSE).
 
 ---
 
