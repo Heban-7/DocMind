@@ -17,6 +17,10 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
+import sys
+import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -62,17 +66,58 @@ async def lifespan(_app: FastAPI):
     logger.info("DocMind API ready")
     yield
     if worker is not None:
-        worker.terminate()
-        try:
-            worker.wait(timeout=10)
-        except Exception:
-            worker.kill()
+        worker.stop()
     from src.db.pool import close_pool
 
     close_pool()
 
 
-def _start_embedded_worker():
+class EmbeddedWorker:
+    """The ingest worker as a child process, started again if it dies.
+
+    Without the restart, one crash (out of memory, a PDF that takes the
+    process down) left every later upload waiting until the API restarted.
+    """
+
+    RESTART_SECONDS = (2, 5, 15, 60)
+
+    def __init__(self, command: list[str]):
+        self.command = command
+        self.restarts = 0
+        self._stopping = threading.Event()
+        self._lock = threading.Lock()  # a restart and stop() never overlap
+        self._process = subprocess.Popen(command)
+        self._watcher = threading.Thread(target=self._watch, name="embedded-worker", daemon=True)
+        self._watcher.start()
+
+    def _watch(self) -> None:
+        quick = 0  # restarts in a row that did not last a minute
+        while True:
+            started = time.monotonic()
+            code = self._process.wait()
+            quick = 0 if time.monotonic() - started > 60 else quick + 1
+            wait = self.RESTART_SECONDS[min(max(quick - 1, 0), len(self.RESTART_SECONDS) - 1)]
+            if self._stopping.is_set():
+                return
+            logger.error("the ingest worker stopped (exit code %s); starting it again in %d s", code, wait)
+            self._stopping.wait(wait)
+            with self._lock:
+                if self._stopping.is_set():
+                    return
+                self.restarts += 1
+                self._process = subprocess.Popen(self.command)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopping.set()
+        self._process.terminate()
+        try:
+            self._process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+
+
+def _start_embedded_worker() -> EmbeddedWorker | None:
     """For local development: run the ingest worker as a child process.
 
     The worker is a separate process (never a thread of the API), so reading
@@ -81,11 +126,8 @@ def _start_embedded_worker():
     """
     if os.getenv("DOCMIND_EMBEDDED_WORKER", "1").lower() not in {"1", "true", "yes"}:
         return None
-    import subprocess
-    import sys
-
     logger.info("starting an embedded ingest worker process")
-    return subprocess.Popen([sys.executable, "-m", "src.jobs.worker"])
+    return EmbeddedWorker([sys.executable, "-m", "src.jobs.worker"])
 
 
 def create_app() -> FastAPI:

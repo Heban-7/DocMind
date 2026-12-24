@@ -152,7 +152,9 @@ def _fact_text(fact: FactRecord) -> str:
     unit = fact.unit if fact.unit == "%" else f"{fact.currency or fact.unit}{_scale_word(fact.scale)}".strip()
     parts = [p for p in (fact.row_group, fact.row_label or fact.metric, fact.column_label) if p]
     head = " / ".join(dict.fromkeys(parts)) or fact.metric
-    return f"{head} = {fact.value_text}" + (f" ({unit})" if unit and unit not in fact.value_text else "") + (
+    printed = fact.value_text.lower()
+    said = all(word.lower() in printed for word in unit.split())  # "USD 4,250 thousand" already says its unit
+    return f"{head} = {fact.value_text}" + ("" if said else f" ({unit})") + (
         f" [{fact.table_title}]" if fact.table_title else ""
     )
 

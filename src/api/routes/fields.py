@@ -41,7 +41,9 @@ class ReviewRequest(BaseModel):
 
 
 def _not_found(exc: Exception) -> HTTPException:
-    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc).strip("'") or "Not found.")
+    # str() of a KeyError is the repr of its message, with quotes and backslashes
+    detail = str(exc.args[0]) if exc.args else ""
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail or "Not found.")
 
 
 @fields_router.get("/schemas")

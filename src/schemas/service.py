@@ -74,22 +74,26 @@ def run_extraction(tenant_id: str, document_id: str, extraction_id: str, schema_
     client = llm or get_text_client()
     if client is None:
         raise RuntimeError("No LLM is configured on this server.")
-    try:
-        with usage.purpose("fields"), usage.collect() as events:
-            try:
-                pdf = get_blob_store().local_path(doc.storage_key)
-                result = extract_fields(model, schema, client, document_id=document_id, page_image=page_images(pdf))
-            finally:
-                ledger.record(events, tenant_id=tenant_id, document_id=document_id)
-    except Exception as exc:
-        with tenant_tx(tenant_id) as conn:
-            conn.execute(
-                "UPDATE field_extractions SET status = 'failed', error = %s, finished_at = now() WHERE id = %s",
-                (f"{type(exc).__name__}: {exc}"[:500], extraction_id),
-            )
-        raise
+    with usage.purpose("fields"), usage.collect() as events:
+        try:
+            pdf = get_blob_store().local_path(doc.storage_key)
+            result = extract_fields(model, schema, client, document_id=document_id, page_image=page_images(pdf))
+        finally:
+            ledger.record(events, tenant_id=tenant_id, document_id=document_id)
     save_result(tenant_id, extraction_id, result)
     return result
+
+
+def mark_extraction_failed(tenant_id: str, extraction_id: str, error: str, *, final: bool = True) -> None:
+    """Record why an extraction failed; ``final=False`` shows it as waiting, because the worker will retry it."""
+    with tenant_tx(tenant_id) as conn:
+        if final:
+            conn.execute(
+                "UPDATE field_extractions SET status = 'failed', error = %s, finished_at = now() WHERE id = %s",
+                (error[:500], extraction_id),
+            )
+        else:
+            conn.execute("UPDATE field_extractions SET status = 'queued' WHERE id = %s", (extraction_id,))
 
 
 def save_result(tenant_id: str, extraction_id: str, result: ExtractionResult) -> None:

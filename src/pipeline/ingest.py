@@ -208,7 +208,10 @@ def submit_document(
     try:
         pages = count_pages(path)
     except Exception as exc:
-        raise ValueError(f"The PDF could not be opened: {exc}") from exc
+        logger.info("PDF refused: %s", exc)
+        if "password" in str(exc).lower():
+            raise ValueError("This PDF is protected with a password. Save a copy without the password, then upload that.") from exc
+        raise ValueError("This PDF is damaged or incomplete, so it could not be opened. Try downloading or exporting it again.") from exc
     if pages > max_pages():
         raise TooManyPagesError(f"The PDF has {pages} pages; the limit is {max_pages()}.")
     doc_id = repos.new_document_id()

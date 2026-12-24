@@ -61,6 +61,29 @@ class _Lease(threading.Thread):
                 logger.warning("lease renewal failed for job %s: %s", self.job.id, exc)
 
 
+def failure_text(exc: Exception) -> str:
+    """Why it failed, for the person who uploaded the document (the log has the traceback)."""
+    from src.llm.errors import LLMError
+
+    if isinstance(exc, LLMError):
+        return exc.user_message()
+    return f"DocMind could not finish reading this report ({type(exc).__name__}: {exc})."
+
+
+def _mark_failed(job: queue.Job, error: str, *, final: bool = True) -> None:
+    """Show the failure on what the job was for: its extraction, or its document."""
+    from src.db import repos
+    from src.schemas.service import mark_extraction_failed
+
+    try:
+        if job.kind == "extract_fields":
+            mark_extraction_failed(job.tenant_id, job.payload["extraction_id"], error, final=final)
+        else:
+            repos.mark_document_failed(job.tenant_id, job.document_id, error, final=final)
+    except Exception:
+        logger.exception("could not record the failure of job %s (document %s)", job.id, job.document_id)
+
+
 def run_field_job(job: queue.Job, worker: str) -> bool:
     """Extract a schema's fields (M8). A failure marks the extraction failed, never the document."""
     from src.schemas.service import run_extraction
@@ -71,7 +94,8 @@ def run_field_job(job: queue.Job, worker: str) -> bool:
         run_extraction(job.tenant_id, job.document_id, job.payload["extraction_id"], job.payload["schema"])
     except Exception as exc:
         logger.exception("field job %s failed (attempt %d of %d)", job.id, job.attempts, job.max_attempts)
-        queue.fail(job, worker, f"{type(exc).__name__}: {exc}")
+        retry = queue.fail(job, worker, f"{type(exc).__name__}: {exc}")
+        _mark_failed(job, failure_text(exc), final=not retry)
         return False
     finally:
         lease.done.set()
@@ -84,7 +108,6 @@ def run_job(job: queue.Job, worker: str, **process_kwargs) -> bool:
     if job.kind == "extract_fields":
         return run_field_job(job, worker)
 
-    from src.db import repos
     from src.llm import ledger, usage
     from src.pipeline.ingest import process_document
 
@@ -98,13 +121,9 @@ def run_job(job: queue.Job, worker: str, **process_kwargs) -> bool:
             finally:
                 ledger.record(events, tenant_id=job.tenant_id, document_id=job.document_id)
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
         logger.exception("job %s failed (attempt %d of %d)", job.id, job.attempts, job.max_attempts)
-        retry = queue.fail(job, worker, error)
-        try:
-            repos.mark_document_failed(job.tenant_id, job.document_id, error, final=not retry)
-        except Exception:
-            logger.exception("could not record the failure of document %s", job.document_id)
+        retry = queue.fail(job, worker, f"{type(exc).__name__}: {exc}")
+        _mark_failed(job, failure_text(exc), final=not retry)
         return False
     finally:
         lease.done.set()
@@ -117,6 +136,9 @@ def run_once(worker: str | None = None, **process_kwargs) -> int:
     worker = worker or queue.worker_name()
     n = 0
     while not _stop.is_set():
+        for lost in queue.give_up("the worker stopped on every attempt"):
+            logger.error("job %s stopped its worker %d times; giving up", lost.id, lost.attempts)
+            _mark_failed(lost, "DocMind stopped every time it tried to read this file. The file may be damaged or too large.")
         job = queue.claim(worker)
         if job is None:
             return n

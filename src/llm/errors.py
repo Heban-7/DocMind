@@ -34,15 +34,18 @@ class LLMError(RuntimeError):
         return self.STATUS.get(self.kind, 502)
 
     def user_message(self) -> str:
-        who = self.provider or "the model provider"
+        who = {"openai": "OpenAI", "openrouter": "OpenRouter", "gemini": "Gemini", "groq": "Groq"}.get(
+            self.provider.lower(), self.provider or "the model provider"
+        )
+        start = who[:1].upper() + who[1:]
         return {
-            "timeout": f"{who} did not answer in time. Please try again.",
+            "timeout": f"{start} did not answer in time. Please try again.",
             "deadline": "The answer took longer than the time limit. Please try again.",
             "network": f"Could not reach {who} (network error). Please try again.",
-            "rate_limit": f"{who} is rate-limiting requests. Please wait a moment and try again.",
-            "auth": f"{who} rejected the API key. An administrator needs to check it.",
-            "bad_request": f"{who} rejected the request ({self}).",
-        }.get(self.kind, f"{who} returned an error ({self}).")
+            "rate_limit": f"{start} is rate-limiting requests. Please wait a moment and try again.",
+            "auth": f"{start} rejected the API key. An administrator needs to check it.",
+            "bad_request": f"{start} rejected the request ({self}).",
+        }.get(self.kind, f"{start} returned an error ({self}).")
 
 
 class ModelNotAvailableError(ValueError):

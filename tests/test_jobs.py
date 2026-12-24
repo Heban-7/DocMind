@@ -148,3 +148,64 @@ def test_too_many_pages_is_refused(tmp_path, monkeypatch, fake_extract):
     monkeypatch.setenv("DOCMIND_MAX_PAGES", "0")
     with pytest.raises(TooManyPagesError):
         submit_document(_pdf(tmp_path, "big"), principal=_tenant())
+
+
+def test_a_file_that_kills_every_worker_is_given_up(tmp_path, fake_extract):
+    """Its worker never gets to report a failure, so the queue has to stop it."""
+    p = _tenant()
+    res = submit_document(_pdf(tmp_path, "killer"), principal=p)
+    for attempt in (1, 2, 3):
+        job = queue.claim(f"doomed-{attempt}")
+        assert job is not None and job.attempts == attempt
+        with app_tx() as conn:  # the worker is gone and its lease runs out
+            conn.execute("SELECT set_config('app.worker', 'on', true)")
+            conn.execute("UPDATE jobs SET locked_until = now() - interval '1 second' WHERE id = %s", (job.id,))
+    run_once(embed=False)
+    assert fake_extract["n"] == 0  # not tried a fourth time
+    assert _job_rows(p.tenant_id, res.document_id)[0]["status"] == "failed"
+    doc = repos.require_document(p.tenant_id, res.document_id)
+    assert doc.status == "failed" and "stopped every time" in doc.error
+
+
+def test_a_model_failure_is_explained_without_code_names(tmp_path, monkeypatch, fake_extract):
+    from src.llm.errors import LLMError
+
+    def extract(*_a, **_k):
+        raise LLMError("Incorrect API key provided: sk-...", kind="auth", provider="openai")
+
+    monkeypatch.setattr("src.document.extract.extract_document", extract)
+    p = _tenant()
+    res = submit_document(_pdf(tmp_path, "badkey"), principal=p)
+    run_once(embed=False)
+    doc = repos.require_document(p.tenant_id, res.document_id)
+    assert doc.status == "failed"
+    assert doc.error == "OpenAI rejected the API key. An administrator needs to check it."
+
+
+def test_unreadable_pdfs_are_refused_in_plain_words(tmp_path, monkeypatch):
+    path = _pdf(tmp_path, "locked")
+
+    def refuse(_path):
+        raise RuntimeError("Failed to load document (PDFium: Incorrect password error).")
+
+    monkeypatch.setattr("src.pipeline.ingest.count_pages", refuse)
+    with pytest.raises(ValueError, match="protected with a password") as info:
+        submit_document(path, principal=_tenant())
+    assert "PDFium" not in str(info.value)
+
+
+def test_the_embedded_worker_is_started_again_when_it_dies(monkeypatch):
+    import sys
+    import time
+
+    from src.api.main import EmbeddedWorker
+
+    monkeypatch.setattr(EmbeddedWorker, "RESTART_SECONDS", (0,))
+    worker = EmbeddedWorker([sys.executable, "-c", "import time; time.sleep(0.05)"])
+    deadline = time.monotonic() + 20
+    while worker.restarts < 2 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    worker.stop()
+    assert worker.restarts >= 2
+    worker._watcher.join(timeout=10)
+    assert not worker._watcher.is_alive()

@@ -10,6 +10,7 @@ from src.facts.extractor import extract_and_store, extract_facts_from_prose, ext
 from src.facts.numbers import find_numbers, parse_cell, scale_and_currency
 from src.facts.query import FactQuery
 from src.facts.typed import facts_from_model, normalize_period
+from src.query.tools import _fact_text
 from src.stores.memory import MemoryFactStore
 
 # --- numbers -----------------------------------------------------------------
@@ -114,6 +115,18 @@ def test_text_numbers_become_facts_with_their_label():
     staff = next(f for f in facts if f.value == 10753)
     assert "staff strength" in staff.row_label.lower() and staff.period == "2023/24"
     assert any(f.value == 5 and "within" in f.source_excerpt for f in facts)  # "5 business days"
+
+
+def test_a_currency_before_the_number_is_its_unit_not_part_of_the_label():
+    page = Page(
+        number=1, width=600, height=800, quality=PageQuality(engine="text_layer", confidence=0.9),
+        blocks=[Block(block_id="b", type=BlockType.TEXT, text="Total revenue for 2024 was USD 4,250 thousand. Costs were $3,100 thousand.")],
+    )
+    facts = facts_from_model(DocumentModel(doc_id="d", file_name="x", sha256="s", page_count=1, pages=[page]), doc_id="d")
+    assert [(f.row_label, f.value, f.scale, f.currency) for f in facts] == [
+        ("Total revenue for 2024", 4250, 1e3, "USD"), ("Costs", 3100, 1e3, "USD")]
+    # what the model and the evidence card read
+    assert _fact_text(facts[0]) == "Total revenue for 2024 = USD 4,250 thousand"
 
 
 def test_merged_label_and_number_cells_are_split():

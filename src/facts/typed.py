@@ -19,6 +19,7 @@ from src.facts.numbers import Number, find_numbers, find_period, looks_like_year
 
 _ALPHA = re.compile(r"[A-Za-z\u1200-\u137F]")
 _WS = re.compile(r"\s+")
+_CURRENCY_TAIL = re.compile(r"(?:\b(?:ETB|Birr|Br\.?|USD|US\$|EUR|GBP)|[$€£])\s*$", re.IGNORECASE)
 _LABEL_TAIL = re.compile(
     r"\b(?:was|were|is|are|of|at|to|by|from|with|reached|totalled|totaled|amounted|stood|grew|rose|fell|"
     r"increased|decreased|declined|about|approximately|nearly|over|under|around|an?|the|and|in|for|on)\s*$",
@@ -268,7 +269,7 @@ def _prose_label(sentence: str, start: int) -> str:
     before = sentence[:start]
     before = re.split(r"[;:,(]\s*(?=[^;:,(]*$)", before)[-1] if before.count(",") > 2 else before
     words = _clean(before).split()[-12:]
-    label = " ".join(words)
+    label = _CURRENCY_TAIL.sub("", " ".join(words)).rstrip()  # "revenue was USD" 4,250: the unit, not the label
     for _ in range(3):
         label = _LABEL_TAIL.sub("", label).strip(" :;,.-–")
     return label

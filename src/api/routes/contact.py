@@ -21,6 +21,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.api.dependencies import get_principal
+from src.api.schemas import clean_email
 from src.db import repos
 from src.db.repos import Principal
 
@@ -51,11 +52,7 @@ class ContactIn(BaseModel):
     @field_validator("email")
     @classmethod
     def _email(cls, v: str) -> str:
-        v = v.strip()
-        local, _, domain = v.partition("@")
-        if not local or "." not in domain or " " in v:
-            raise ValueError("Enter an email address such as name@company.com.")
-        return v
+        return clean_email(v)
 
 
 class ContactOut(BaseModel):
