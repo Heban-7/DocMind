@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
 from src.api.dependencies import get_principal, get_principal_or_file_link
+from src.api.limits import LimitReachedError, count_question
 from src.db.repos import AccessDeniedError, Principal
 
 from src.api.schemas import (
@@ -22,6 +23,7 @@ from src.api.schemas import (
 )
 from src.api.services import (
     DocumentNotReadyError,
+    delete_document,
     document_events,
     document_ledger,
     document_link,
@@ -71,6 +73,8 @@ def upload_pdf(
     """
     try:
         return process_upload(file, principal=principal)
+    except LimitReachedError:
+        raise
     except SpendingCapError as exc:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from exc
     except ValueError as exc:
@@ -109,6 +113,18 @@ def get_document(doc_id: str, principal: Principal = Depends(get_principal)) -> 
     """Status and progress of one document (queued, processing, indexed, failed)."""
     try:
         return get_document_status(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.delete("/documents/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_document(doc_id: str, principal: Principal = Depends(get_principal)) -> None:
+    """Delete a document for good: its PDF, everything read from it, and the chats about it.
+
+    Works while the document is still being read: the worker then stops.
+    """
+    try:
+        delete_document(doc_id, principal=principal)
     except AccessDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
 
@@ -200,6 +216,7 @@ def document_questions(doc_id: str, principal: Principal = Depends(get_principal
 
 def _prepare_or_raise(payload: ChatRequest, principal: Principal):
     """Checks that become status codes; they run before an answer (or a stream) starts."""
+    count_question(principal)
     try:
         return prepare_chat(payload, principal=principal)
     except AccessDeniedError as exc:

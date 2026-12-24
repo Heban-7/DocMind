@@ -24,6 +24,7 @@ from fastapi import UploadFile
 from src.agents.memory import checkpoint_key, postgres_checkpointer, read_messages
 from src.agents.prompt_profiles import normalize_mode
 from src.agents.query_agent import QueryAgent, build_query_agent
+from src.api import limits
 from src.api.schemas import (
     AnswerUsage,
     ChatRequest,
@@ -44,7 +45,7 @@ from src.llm.factory import catalog, client_for_request
 from src.models.conversation import MessageRole
 from src.models.intent import CorpusDocument
 from src.pipeline.ingest import submit_document
-from src.storage.blobs import get_blob_store
+from src.storage.blobs import document_prefix, get_blob_store, storage_root
 from src.stores.pg import as_uuid, pg_stores
 
 logger = logging.getLogger("docmind.api")
@@ -127,13 +128,20 @@ def process_upload(file: UploadFile, *, principal: Principal) -> UploadResponse:
 
     Follow progress with ``GET /documents/{id}`` or ``/documents/{id}/events``.
     Raises SpendingCapError when the account's monthly model budget is used
-    up (reading a document embeds it, and may call a vision model).
+    up (reading a document embeds it, and may call a vision model), and
+    LimitReachedError when a limit of this server is reached.
     """
+    limits.check_room_for_upload(storage_root())
     folder = Path(tempfile.mkdtemp(prefix="docmind-upload-"))
     try:
         path = _spool_upload(file, folder)  # rejects what is not a PDF first
         ledger.check_caps(principal.tenant_id)
-        result = submit_document(path, principal=principal, file_name=_display_name(file.filename or ""))
+        result = submit_document(
+            path,
+            principal=principal,
+            file_name=_display_name(file.filename or ""),
+            admit=lambda pages, new: limits.count_upload(principal, pages, new=new),
+        )
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     doc = repos.require_document(principal.tenant_id, result.document_id)
@@ -164,13 +172,36 @@ def get_document_status(doc_id: str, *, principal: Principal) -> DocumentInfo:
     return _doc_info(repos.require_document(principal.tenant_id, doc_id))
 
 
+def delete_document(doc_id: str, *, principal: Principal) -> None:
+    """Delete a document: its rows, the chats about it with their memory, and its files.
+
+    The rows go first. If the server stops half way, what is left are files
+    and chat memory that nothing points to any more, never a document without
+    its PDF.
+    """
+    doc = repos.require_document(principal.tenant_id, doc_id)
+    threads = repos.delete_document(principal, doc.id)
+    saver = postgres_checkpointer()
+    for thread_id in threads:
+        saver.delete_thread(checkpoint_key(principal.tenant_id, thread_id))
+    try:
+        get_blob_store().delete_prefix(document_prefix(principal.tenant_id, doc.id))
+    except OSError:  # Windows, while the worker has the file open: the worker removes it when it stops
+        logger.warning("files of deleted document %s are still in use", doc.id, exc_info=True)
+    logger.info("deleted tenant=%s doc=%s chats=%d", principal.tenant_id, doc.id, len(threads))
+
+
 def document_events(doc_id: str, *, principal: Principal, interval: float = 1.0, timeout: float = 3600.0):
     """Server-Sent Events with the document's progress until it is ready or failed."""
     repos.require_document(principal.tenant_id, doc_id)  # fail before the stream starts
     deadline = time.monotonic() + timeout
     last = None
     while True:
-        info = get_document_status(doc_id, principal=principal)
+        try:
+            info = get_document_status(doc_id, principal=principal)
+        except AccessDeniedError:  # deleted while it was being read
+            yield f"event: end\ndata: {json.dumps({'status': 'deleted'})}\n\n"
+            return
         payload = info.model_dump(mode="json")
         if payload != last:
             yield f"event: progress\ndata: {json.dumps(payload)}\n\n"
@@ -432,6 +463,14 @@ def _ask(payload: ChatRequest, prepared: PreparedChat, principal: Principal, on_
             )
 
 
+def _keep_turn(payload: ChatRequest, principal: Principal, res: ChatResponse) -> None:
+    """Store the turn, unless the chat was deleted (with its report) while the answer was written."""
+    if repos.record_turn(principal, payload.thread_id, question=payload.message):
+        _keep_answer(principal, res)
+    else:
+        postgres_checkpointer().delete_thread(checkpoint_key(principal.tenant_id, payload.thread_id))
+
+
 def _keep_answer(principal: Principal, res: ChatResponse) -> None:
     """Store the answer's citations and cost for the history; never fails the chat."""
     try:
@@ -452,9 +491,8 @@ def run_chat(payload: ChatRequest, *, principal: Principal, prepared: PreparedCh
     """Answer one message; raises LLMError when the model provider fails."""
     prepared = prepared or prepare_chat(payload, principal=principal)
     answer = _ask(payload, prepared, principal)
-    repos.record_turn(principal, payload.thread_id, question=payload.message)
     res = _chat_response(payload, prepared, answer)
-    _keep_answer(principal, res)
+    _keep_turn(payload, principal, res)
     return res
 
 
@@ -485,9 +523,8 @@ def run_chat_stream(payload: ChatRequest, *, principal: Principal, prepared: Pre
                 on_token=lambda t: pieces.put(("token", t)),
                 on_stage=lambda s: pieces.put(("stage", s)),
             )
-            repos.record_turn(principal, payload.thread_id, question=payload.message)
             res = _chat_response(payload, prepared, answer)
-            _keep_answer(principal, res)
+            _keep_turn(payload, principal, res)
             pieces.put(("done", res))
         except LLMError as exc:
             logger.warning("chat stream: model error %s (%s)", exc.kind, exc)

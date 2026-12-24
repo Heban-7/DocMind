@@ -5,7 +5,7 @@ import { useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { sendContactMessage } from "@/lib/api";
 
-const TOPICS = ["A question", "A demo for my team", "Pricing or hosting", "A problem", "Something else"];
+const TOPICS = ["A question", "A demo for my team", "A problem", "Something else"];
 
 const field =
   "field";

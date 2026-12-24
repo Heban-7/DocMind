@@ -22,6 +22,7 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,10 @@ _PDFIUM_LOCK = threading.Lock()
 
 class TooManyPagesError(ValueError):
     pass
+
+
+class DocumentDeletedError(RuntimeError):
+    """The document was deleted while it was being read, so the reading stops."""
 
 
 def max_pages() -> int:
@@ -176,11 +181,15 @@ def submit_document(
     file_name: str | None = None,
     blobs=None,
     enqueue: bool = True,
+    admit: Callable[[int, bool], None] | None = None,
 ) -> IngestResult:
     """Store a PDF and queue it for processing; returns at once.
 
     With ``enqueue=False`` the document is created as ``processing`` with no
     job, for a caller that processes it right away (``ingest_document``).
+    ``admit(pages, new)`` is called before a file is kept or read again, and
+    raises to refuse it (the API's limits); the same file sent again while it
+    is there costs nothing and is always accepted.
     """
     from src.db import repos
     from src.storage.blobs import document_source_key, get_blob_store
@@ -196,6 +205,8 @@ def submit_document(
     existing = repos.find_document_by_sha(tenant, sha)
     if existing is not None:
         if existing.status == "failed" and enqueue:
+            if admit is not None:
+                admit(existing.page_count, False)
             blobs.put_file(existing.storage_key, path)
             row = repos.requeue_document(principal, existing.id, file_name=name)
             return _result_from_row(row, deduplicated=False)
@@ -215,6 +226,8 @@ def submit_document(
         raise ValueError("This PDF is damaged or incomplete, so it could not be opened. Try downloading or exporting it again.") from exc
     if pages > max_pages():
         raise TooManyPagesError(f"The PDF has {pages} pages; the limit is {max_pages()}.")
+    if admit is not None:
+        admit(pages, True)
     doc_id = repos.new_document_id()
     storage_key = document_source_key(tenant, doc_id)
     blobs.put_file(storage_key, path)
@@ -236,7 +249,10 @@ def submit_document(
 
 
 class _Progress:
-    """Writes stage and page count to the document row, at most once a second."""
+    """Writes stage and page count to the document row, at most once a second.
+
+    Raises DocumentDeletedError when the row is gone: nobody wants the rest read.
+    """
 
     def __init__(self, tenant_id: str, document_id: str, interval: float = 1.0):
         self.tenant_id, self.document_id, self.interval = tenant_id, document_id, interval
@@ -252,9 +268,12 @@ class _Progress:
                 return
             self._last = now
         try:
-            repos.set_progress(self.tenant_id, self.document_id, stage=stage, pages_done=done, page_count=total)
+            found = repos.set_progress(self.tenant_id, self.document_id, stage=stage, pages_done=done, page_count=total)
         except Exception as exc:  # progress is best effort
             logger.warning("progress update failed: %s", exc)
+            return
+        if not found:
+            raise DocumentDeletedError(self.document_id)
 
 
 def process_document(
@@ -273,7 +292,8 @@ def process_document(
     """Extract and index one stored document; marks it ``ready``.
 
     Raises on failure; the caller (worker or ``ingest_document``) decides
-    whether the document is marked failed or retried. ``model`` skips
+    whether the document is marked failed or retried. A document deleted
+    while it is read raises DocumentDeletedError. ``model`` skips
     extraction with an already extracted document model (the benchmark reuses
     an earlier run's extraction this way).
     """

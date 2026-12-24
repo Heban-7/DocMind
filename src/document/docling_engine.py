@@ -325,6 +325,8 @@ def convert_pages(
 
     Returns ``(table_results, ocr_results)`` keyed by original page number.
     ``on_page_done`` is called once per finished page, from a worker thread.
+    When it raises (the document was deleted), every lane stops after the
+    pages it is on, and the error is raised here.
     """
     tables: dict[int, DoclingPage] = {}
     ocrs: dict[int, DoclingPage] = {}
@@ -341,9 +343,10 @@ def convert_pages(
     n_lanes = max(1, min(want_lanes, work.qsize()))
     lock = threading.Lock()
     errors: list[BaseException] = []
+    stopped: list[BaseException] = []
 
     def lane(index: int, tmp: Path) -> None:
-        while True:
+        while not stopped:
             try:
                 ocr, batch = work.get_nowait()
             except queue.Empty:
@@ -356,8 +359,11 @@ def convert_pages(
             with lock:
                 (ocrs if ocr else tables).update(out)
             if on_page_done is not None:
-                for p in batch:
-                    on_page_done(p)
+                try:
+                    for p in batch:
+                        on_page_done(p)
+                except Exception as exc:
+                    stopped.append(exc)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         if n_lanes == 1:
@@ -368,6 +374,8 @@ def convert_pages(
                 t.start()
             for t in threads:
                 t.join()
+    if stopped:
+        raise stopped[0]
     if errors:
         logger.warning("docling lane errors: %s", errors[0])
     return tables, ocrs

@@ -18,6 +18,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.dependencies import get_principal
+from src.api.limits import count_question
 from src.db.repos import AccessDeniedError, Principal
 from src.llm.errors import SpendingCapError
 from src.schemas import service
@@ -53,6 +54,7 @@ def schemas(principal: Principal = Depends(get_principal)) -> dict:  # noqa: ARG
 
 @fields_router.post("/documents/{doc_id}/fields", status_code=status.HTTP_202_ACCEPTED)
 def extract(doc_id: str, payload: ExtractRequest, principal: Principal = Depends(get_principal)) -> dict:
+    count_question(principal)  # it costs model calls, like a question
     try:
         return service.request_extraction(principal, doc_id, payload.schema_name)
     except AccessDeniedError as exc:

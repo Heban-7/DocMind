@@ -11,7 +11,6 @@ from one network address, which is stored only as a salted hash.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import smtplib
@@ -21,6 +20,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.api.dependencies import get_principal
+from src.api.limits import address_hash
 from src.api.schemas import clean_email
 from src.db import repos
 from src.db.repos import Principal
@@ -30,7 +30,7 @@ logger = logging.getLogger("docmind.contact")
 contact_router = APIRouter(prefix="/contact", tags=["contact"])
 
 PER_HOUR = 5
-TOPICS = ("A question", "A demo for my team", "Pricing or hosting", "A problem", "Something else")
+TOPICS = ("A question", "A demo for my team", "A problem", "Something else")
 
 
 class ContactIn(BaseModel):
@@ -68,9 +68,7 @@ def is_admin(email: str | None) -> bool:
 
 
 def _sender_hash(request: Request) -> str:
-    host = request.client.host if request.client else ""
-    salt = os.getenv("JWT_SECRET_KEY", "") or "docmind"
-    return hashlib.sha256(f"{salt}|{host}".encode()).hexdigest()
+    return address_hash(request)
 
 
 def _email_owner(m: ContactIn) -> None:

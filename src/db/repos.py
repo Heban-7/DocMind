@@ -213,6 +213,29 @@ def list_documents(tenant_id: str, *, ready_only: bool = False) -> list[Document
     return [_doc(r) for r in rows]
 
 
+def count_documents(tenant_id: str) -> int:
+    with tenant_tx(tenant_id) as conn:
+        return conn.execute("SELECT count(*) AS n FROM documents").fetchone()["n"]
+
+
+def delete_document(principal: Principal, document_id: str) -> list[str]:
+    """Delete a document with all that was read from it, and the chats about it.
+
+    The database removes its pages, chunks, facts, jobs and fields with it.
+    A chat pinned to it quotes it, so that goes too; returns the ids of those
+    chats, whose memory the caller deletes. The usage ledger keeps its costs.
+    """
+    did = as_uuid(document_id)
+    if did is None:
+        raise AccessDeniedError(f"Document {document_id!r} not found.")
+    with tenant_tx(principal.tenant_id) as conn:
+        threads = conn.execute("DELETE FROM threads WHERE document_id = %s RETURNING id", (did,)).fetchall()
+        gone = conn.execute("DELETE FROM documents WHERE id = %s RETURNING id", (did,)).fetchone()
+        if gone is None:
+            raise AccessDeniedError(f"Document {document_id!r} not found.")
+    return [r["id"] for r in threads]
+
+
 def mark_document_processing(tenant_id: str, document_id: str, *, file_name: str | None = None) -> None:
     with tenant_tx(tenant_id) as conn:
         conn.execute(
@@ -222,13 +245,15 @@ def mark_document_processing(tenant_id: str, document_id: str, *, file_name: str
         )
 
 
-def set_progress(tenant_id: str, document_id: str, *, stage: str, pages_done: int, page_count: int | None = None) -> None:
+def set_progress(tenant_id: str, document_id: str, *, stage: str, pages_done: int, page_count: int | None = None) -> bool:
+    """Record how far the reading is; False when the document has been deleted."""
     with tenant_tx(tenant_id) as conn:
-        conn.execute(
+        cur = conn.execute(
             "UPDATE documents SET stage = %s, pages_done = %s, page_count = coalesce(%s, page_count),"
             " updated_at = now() WHERE id = %s",
             (stage, pages_done, page_count, document_id),
         )
+        return cur.rowcount > 0
 
 
 def mark_searchable(tenant_id: str, document_id: str) -> None:
@@ -401,16 +426,18 @@ def get_thread(principal: Principal, thread_id: str) -> ThreadRow:
     return _thread(row)
 
 
-def record_turn(principal: Principal, thread_id: str, *, question: str, messages_added: int = 2) -> None:
+def record_turn(principal: Principal, thread_id: str, *, question: str, messages_added: int = 2) -> bool:
+    """Count a question and its answer; False when the chat was deleted meanwhile."""
     title = question.strip()
     title = title[:60] + ("..." if len(title) > 60 else "")
     with tenant_tx(principal.tenant_id) as conn:
-        conn.execute(
+        cur = conn.execute(
             "UPDATE threads SET message_count = message_count + %s,"
             " title = CASE WHEN title = '' THEN %s ELSE title END, updated_at = now()"
             " WHERE id = %s AND user_id = %s",
             (messages_added, title, thread_id, principal.user_id),
         )
+        return cur.rowcount > 0
 
 
 def answer_hash(text: str) -> str:
@@ -507,3 +534,38 @@ def mark_contact_message_read(message_id: str) -> bool:
     with app_tx() as conn:
         cur = conn.execute("UPDATE contact_messages SET read_at = coalesce(read_at, now()) WHERE id = %s", (mid,))
     return cur.rowcount > 0
+
+
+# --- Limits (no tenant: some are counted before anyone has signed in) ----------
+
+
+def count_up(kind: str, who: str, start: datetime, end: datetime, *, n: int, most: int) -> bool:
+    """Add ``n`` to a counter unless that would pass ``most``; False when it would."""
+    if n > most:
+        return False
+    with app_tx() as conn:
+        row = conn.execute(
+            "INSERT INTO rate_limits (kind, who, window_start, ends_at, count) VALUES (%(kind)s, %(who)s, %(start)s, %(end)s, %(n)s)"
+            " ON CONFLICT (kind, who, window_start) DO UPDATE SET count = rate_limits.count + %(n)s"
+            " WHERE rate_limits.count + %(n)s <= %(most)s RETURNING count",
+            {"kind": kind, "who": who, "start": start, "end": end, "n": n, "most": most},
+        ).fetchone()
+        if row is not None and row["count"] == n:  # a new window: a good moment to drop the old ones
+            conn.execute("DELETE FROM rate_limits WHERE ends_at < now()")
+    return row is not None
+
+
+def count_down(kind: str, who: str, start: datetime) -> None:
+    with app_tx() as conn:
+        conn.execute(
+            "UPDATE rate_limits SET count = greatest(0, count - 1) WHERE kind = %s AND who = %s AND window_start = %s",
+            (kind, who, start),
+        )
+
+
+def counted(kind: str, who: str, start: datetime) -> int:
+    with app_tx() as conn:
+        row = conn.execute(
+            "SELECT count FROM rate_limits WHERE kind = %s AND who = %s AND window_start = %s", (kind, who, start)
+        ).fetchone()
+    return row["count"] if row else 0

@@ -84,6 +84,22 @@ def _mark_failed(job: queue.Job, error: str, *, final: bool = True) -> None:
         logger.exception("could not record the failure of job %s (document %s)", job.id, job.document_id)
 
 
+def _was_deleted(job: queue.Job, blobs=None) -> bool:
+    """True when the document was deleted while the job ran; removes files written since then."""
+    from src.db import repos
+    from src.storage.blobs import document_prefix, get_blob_store
+
+    try:
+        if repos.get_document(job.tenant_id, job.document_id) is not None:
+            return False
+        (blobs or get_blob_store()).delete_prefix(document_prefix(job.tenant_id, job.document_id))
+    except Exception:
+        logger.exception("could not check whether document %s was deleted", job.document_id)
+        return False
+    logger.info("document %s was deleted; job %s stopped", job.document_id, job.id)
+    return True
+
+
 def run_field_job(job: queue.Job, worker: str) -> bool:
     """Extract a schema's fields (M8). A failure marks the extraction failed, never the document."""
     from src.schemas.service import run_extraction
@@ -93,6 +109,8 @@ def run_field_job(job: queue.Job, worker: str) -> bool:
     try:
         run_extraction(job.tenant_id, job.document_id, job.payload["extraction_id"], job.payload["schema"])
     except Exception as exc:
+        if _was_deleted(job):
+            return False
         logger.exception("field job %s failed (attempt %d of %d)", job.id, job.attempts, job.max_attempts)
         retry = queue.fail(job, worker, f"{type(exc).__name__}: {exc}")
         _mark_failed(job, failure_text(exc), final=not retry)
@@ -121,12 +139,16 @@ def run_job(job: queue.Job, worker: str, **process_kwargs) -> bool:
             finally:
                 ledger.record(events, tenant_id=job.tenant_id, document_id=job.document_id)
     except Exception as exc:
+        if _was_deleted(job, process_kwargs.get("blobs")):
+            return False
         logger.exception("job %s failed (attempt %d of %d)", job.id, job.attempts, job.max_attempts)
         retry = queue.fail(job, worker, f"{type(exc).__name__}: {exc}")
         _mark_failed(job, failure_text(exc), final=not retry)
         return False
     finally:
         lease.done.set()
+    if _was_deleted(job, process_kwargs.get("blobs")):
+        return False
     queue.complete(job, worker)
     return True
 

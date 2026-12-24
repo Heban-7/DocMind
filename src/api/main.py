@@ -27,6 +27,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.auth_utils import jwt_secret
+from src.api.limits import LimitReachedError, limit_response
 from src.api.routers import chat_router, health_router, upload_router
 from src.api.routes.auth import auth_router
 from src.api.routes.contact import contact_router
@@ -148,6 +149,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_exception_handler(LimitReachedError, limit_response)
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(upload_router)

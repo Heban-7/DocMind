@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from src.api.auth_utils import create_access_token, hash_password, verify_password
 from src.api.dependencies import get_principal
+from src.api.limits import LoginAttempt, count_signup
 from src.api.routes.contact import is_admin
 from src.api.schemas import TokenResponse, UserLogin, UserProfile, UserRegister
 from src.db import repos
@@ -27,8 +28,9 @@ _DUMMY_HASH = hash_password("docmind-timing-equaliser")
 
 
 @auth_router.post("/register", response_model=UserProfile, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister) -> UserProfile:
+def register(payload: UserRegister, request: Request) -> UserProfile:
     """Register a new user (and their tenant) with a unique email and password."""
+    count_signup(request)
     clean_email = payload.email.strip().lower()
     try:
         principal = repos.create_tenant_with_owner(clean_email, hash_password(payload.password))
@@ -42,8 +44,9 @@ def register(payload: UserRegister) -> UserProfile:
 
 
 @auth_router.post("/login", response_model=TokenResponse)
-def login(payload: UserLogin) -> TokenResponse:
+def login(payload: UserLogin, request: Request) -> TokenResponse:
     """Authenticate with email and password, returning a JWT access token."""
+    attempt = LoginAttempt(request, payload.email)
     user = repos.get_user_by_email(payload.email)
     valid = verify_password(payload.password, user["hashed_password"] if user else _DUMMY_HASH)
     if not user or not valid:
@@ -51,6 +54,7 @@ def login(payload: UserLogin) -> TokenResponse:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    attempt.succeeded()
     logger.info("User logged in: id=%s", user["id"])
     return TokenResponse(access_token=create_access_token(user["id"], user["tenant_id"]))
 
