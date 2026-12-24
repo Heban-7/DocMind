@@ -1,6 +1,6 @@
 import { isSmall, span } from "./motion";
 import { FIGURES } from "./sample-report";
-import type { Live } from "./sky";
+import type { Live } from "./sky-scene";
 
 interface Figure {
   text: string;

@@ -38,6 +38,9 @@ pages:
 # statements, the company's own are the answer.
 prefer_titles: [separate]
 avoid_titles: [consolidated]
+# They repeat words and figures of the statements above, for other columns and years.
+other_titles: [changes in equity, changes in shareholders, cash flow]
+other_columns: [share capital, share premium, legal reserve, retained earnings, total equity]
 
 fields:
   entity_name:  # printed on every page header: agreement across pages decides

@@ -53,6 +53,21 @@ def normalize_period(text: str) -> str:
     return y.group(0) if y else ""
 
 
+def same_year_keys(period: str) -> list[str]:
+    """Other keys for the same fiscal year: ``2022/23`` is also printed as the year it ended in.
+
+    A statement heads its columns "2023" or "30 June 2023" where the question (and the
+    report's own text) says 2022/23, and the other way round.
+    """
+    key = normalize_period(period)
+    m = re.fullmatch(r"((?:19|20)\d{2})/(\d{2})", key)
+    if m:
+        end = str(int(m.group(1)) + 1)
+        return [end, f"june {end}", f"july {end}"] if end.endswith(m.group(2)) else []
+    m = re.fullmatch(r"(?:june |july )?((?:19|20)\d{2})", key)
+    return [f"{int(m.group(1)) - 1}/{m.group(1)[2:]}"] if m else []
+
+
 # --- Tables --------------------------------------------------------------------
 
 
@@ -126,6 +141,32 @@ def _cell_box(table: Table, row: int, col: int) -> list[float] | None:
     return None
 
 
+def _swallowed(text: str, n: Number) -> bool:
+    """Is this an amount that ran into the label, not part of it ("Laptop, 14 inch, 16 GB RAM")?"""
+    return bool(re.search(r",\d{3}|\d{4}", n.text)) or ("." in n.text and not _ALPHA.search(text[n.end :]))
+
+
+def _is_note_number(first: Number, second: Number, column: str) -> bool:
+    """A statement's "Note" column read into the first amount: "25.3 (20,131,583)"."""
+    return (
+        "note" in column.lower()
+        and 0 < first.value < 100
+        and len(re.sub(r"\D", "", first.text)) <= 3
+        and len(re.sub(r"\D", "", second.text)) >= 4
+    )
+
+
+_RATIO = re.compile(r"\b(?:ratios?|margin|return on|yield|times|solvency)\b", re.IGNORECASE)
+_COUNT = re.compile(r"\b(?:number of|no\.? of|staff strength|headcount)\b", re.IGNORECASE)
+
+
+def _is_ratio_or_count(label: str, n: Number, scale: float) -> bool:
+    """A ratio or a head count in a table "in millions of Birr" is neither birr nor millions."""
+    if _COUNT.search(label):
+        return True
+    return scale > 1.0 and abs(n.value) < 1000 and bool(_RATIO.search(label))
+
+
 def facts_from_table(
     page: Page,
     table: Table,
@@ -167,7 +208,7 @@ def facts_from_table(
         for c, text in enumerate(row):
             if c == label_col:
                 # "Provision for Unearned Premium 260,239,974": a label cell that swallowed a value
-                inline = [x for x in find_numbers(text) if not looks_like_year(x)]
+                inline = [x for x in find_numbers(text) if not looks_like_year(x) and _swallowed(text, x)]
                 if inline and _ALPHA.search(text[: inline[0].start]):
                     label = _clean(text[: inline[0].start])
                     cells.extend((c, x, 0.7) for x in inline)
@@ -178,6 +219,9 @@ def facts_from_table(
             elif any(ch.isdigit() for ch in text):
                 # "130,267,146 2,823,930": two columns merged into one cell
                 found = [x for x in find_numbers(text) if not looks_like_year(x)]
+                if len(found) > 1 and c < len(labels) and _is_note_number(found[0], found[1], labels[c]):
+                    cells.append((c, found[1], 1.0))  # "20 1,921,821,990": the note's number, then the amount
+                    found = found[2:]
                 cells.extend((c, x, 0.7) for x in found)
         if not cells:
             if label:
@@ -196,8 +240,10 @@ def facts_from_table(
             col_label = labels[c] if c < len(labels) else ""
             col_scale, col_currency = scale_and_currency(col_label)
             percent = n.percent or "%" in col_label or "percent" in col_label.lower() or (table_percent and not n.currency)
-            unit = "%" if percent else (n.currency or col_currency or currency)
-            fact_scale = 1.0 if percent else (col_scale if col_scale != 1.0 else scale)
+            plain = not percent and not n.currency and _is_ratio_or_count(label, n, max(scale, col_scale))
+            percent = percent or (not n.currency and abs(n.value) < 1000 and "%" in f"{label} {group}")
+            unit = "%" if percent else "" if plain else (n.currency or col_currency or currency)
+            fact_scale = 1.0 if percent or plain else (col_scale if col_scale != 1.0 else scale)
             period = find_period(col_label) or find_period(label) or find_period(title)
             facts.append(
                 FactRecord(
@@ -212,7 +258,7 @@ def facts_from_table(
                     value_text=n.text,
                     scale=fact_scale,
                     unit=unit,
-                    currency=n.currency or col_currency or currency,
+                    currency="" if percent or plain else n.currency or col_currency or currency,
                     period=period,
                     page_number=page.number,
                     table_id=table.table_id,

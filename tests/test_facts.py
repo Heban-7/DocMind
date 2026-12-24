@@ -192,3 +192,92 @@ def test_lookup_and_percent_change_are_computed_from_cells():
 def test_sum_runs_over_the_column_without_total_rows():
     result = _store().run_query(FactQuery(op="sum", metric="interest income", periods=["2023/24"]), doc_id="d")
     assert result.computed[0].value == pytest.approx((1500 + 450) * 1e6)
+
+
+def two_segment_model() -> DocumentModel:
+    """An insurer's income statement: life business beside the total, columns headed by the year they end in."""
+    rows = [
+        ["", "Long-Term Insurance 2023", "Total 2023", "Total 2022"],
+        ["Gross premiums written", "88,318,534", "2,010,140,524", "1,357,705,282"],
+        ["Profit before tax", "42,187,852", "219,014,151", "232,599,481"],
+    ]
+    cells = [_cell(r, c, t, header=(r == 0)) for r, row in enumerate(rows) for c, t in enumerate(row)]
+    table = Table(table_id="p1-t0", n_rows=3, n_cols=4, cells=cells, bbox=BBox(x0=90, top=190, x1=420, bottom=300))
+    page = Page(number=1, width=600, height=800, tables=[table],
+                blocks=[Block(block_id="p1-b1", type=BlockType.TABLE, text="p1-t0")],
+                quality=PageQuality(engine="docling", confidence=0.9))
+    return DocumentModel(doc_id="d", file_name="r.pdf", sha256="s", page_count=1, pages=[page])
+
+
+def _segment_store() -> MemoryFactStore:
+    store = MemoryFactStore()
+    store.replace_doc_facts("d", facts_from_model(two_segment_model(), doc_id="d"))
+    return store
+
+
+def test_a_fiscal_year_finds_the_column_headed_by_the_year_it_ended_in():
+    looked = _segment_store().run_query(FactQuery(op="lookup", metric="profit before tax", periods=["2021/22"]), doc_id="d")
+    assert [f.value for f in looked.facts] == [232_599_481]
+    # a year the table does not have stays unanswered
+    assert not _segment_store().run_query(FactQuery(op="lookup", metric="profit before tax", periods=["2024/25"]), doc_id="d").facts
+
+
+def test_a_change_is_computed_between_columns_of_the_same_kind():
+    q = FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"])
+    assert [c.value for c in _segment_store().run_query(q, doc_id="d").computed] == [652_435_242]
+
+
+def test_a_lone_year_finds_the_fiscal_year_that_ended_in_it():
+    store = _segment_store()
+    store.replace_doc_facts("e", facts_from_model(_model(), doc_id="e"))  # headed "2022/23" and "2023/24"
+    looked = store.run_query(FactQuery(op="lookup", metric="fee income", periods=["2023"]), doc_id="e")
+    assert -300 in [f.value for f in looked.facts]
+
+
+def _table_facts(rows, title=""):
+    cells = [_cell(r, c, t, header=(r == 0)) for r, row in enumerate(rows) for c, t in enumerate(row)]
+    table = Table(table_id="p1-t0", n_rows=len(rows), n_cols=len(rows[0]), cells=cells)
+    blocks = [Block(block_id="p1-b0", type=BlockType.TEXT, text=title), Block(block_id="p1-b1", type=BlockType.TABLE, text="p1-t0")]
+    page = Page(number=1, width=600, height=800, tables=[table], blocks=blocks if title else blocks[1:],
+                quality=PageQuality(engine="docling", confidence=0.9))
+    model = DocumentModel(doc_id="d", file_name="r.pdf", sha256="s", page_count=1, pages=[page])
+    return [f for f in facts_from_model(model, doc_id="d") if f.source == "table"]
+
+
+def test_ratios_and_counts_in_a_table_of_millions_are_not_millions_of_birr():
+    facts = _table_facts([
+        ["Particulars (Mn Birr)", "2013/14"],
+        ["Total assets", "244,128"],
+        ["Net profit", "690"],
+        ["Number of branches", "832"],
+        ["Profitability (%)", ""],
+        ["Net interest margin", "4.3"],
+        ["Capital adequacy ratio", "12.9"],
+    ])
+    by = {f.row_label: f for f in facts}
+    assert by["Total assets"].scale == 1e6 and by["Net profit"].unit == "ETB" and by["Net profit"].scale == 1e6
+    assert by["Number of branches"].scale == 1.0 and by["Number of branches"].unit == ""
+    assert by["Net interest margin"].unit == "%" and by["Net interest margin"].scale == 1.0
+    assert by["Capital adequacy ratio"].scale == 1.0
+
+
+def test_a_note_number_before_an_amount_is_not_a_value():
+    facts = _table_facts([
+        ["", "General Insurance Note 2023", "Total 2023"],
+        ["Gross premiums written", "20 1,921,821,990", "2,010,140,524"],
+        ["Tax expense", "25.3 (20,131,583)", "(15,141,126)"],
+        ["Claims", "12 14", "26"],
+    ])
+    assert sorted(f.value for f in facts if f.row_label != "Claims") == [-20_131_583, -15_141_126, 1_921_821_990, 2_010_140_524]
+    assert {f.value for f in facts if f.row_label == "Claims"} == {12, 14, 26}
+
+
+def test_a_size_in_a_product_name_is_not_a_value():
+    facts = _table_facts([
+        ["Description", "Qty", "Amount"],
+        ["Laptop, 14 inch, 16 GB RAM", "2", "137,000.00"],
+        ["Provision for unearned premium 260,239,974", "", "2,823,930"],
+    ])
+    assert {(f.row_label, f.value) for f in facts} == {
+        ("Laptop, 14 inch, 16 GB RAM", 2), ("Laptop, 14 inch, 16 GB RAM", 137_000),
+        ("Provision for unearned premium", 260_239_974), ("Provision for unearned premium", 2_823_930)}

@@ -125,7 +125,7 @@ class UploadResponse(BaseModel):
     deduplicated: bool = Field(default=False, description="Same file was already in this account")
     stage: str = ""
     pages_done: int = 0
-    progress: float = Field(default=0.0, description="0-1, pages read so far")
+    progress: float = Field(default=0.0, description="0-1, share of the reading that is done; only grows")
     searchable: bool = False
 
 
@@ -168,8 +168,9 @@ class DocumentInfo(BaseModel):
     pages_needing_review: int = 0
     stage: str = Field(default="", description="queued | reading | layout | indexing | done | retrying | failed")
     pages_done: int = 0
-    progress: float = Field(default=0.0, description="0-1, pages read so far")
+    progress: float = Field(default=0.0, description="0-1, share of the reading that is done; only grows")
     searchable: bool = Field(default=False, description="Questions can already use this document")
+    suggested_schema: Optional[str] = Field(default=None, description="The form that fits this document, when it is clear")
     error: Optional[str] = None
 
 

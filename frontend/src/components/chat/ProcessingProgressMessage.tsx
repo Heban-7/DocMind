@@ -18,10 +18,10 @@ const STEPS = ["Upload", "Wait for a reader", "Read every page", "Index for sear
  * server has read, the step it is on, and on failure the reason and a retry.
  */
 export default function ProcessingProgressMessage({ upload, onRetry }: ProcessingProgressMessageProps) {
-  const { state, fileName, file, progress: done, label, searchable, error } = upload;
+  const { state, stage, fileName, file, progress: done, label, searchable, error } = upload;
   const failed = state === "error";
-  const pct = state === "uploading" ? 5 : state === "processing" ? Math.round(10 + 85 * done) : state === "indexed" ? 100 : 0;
-  const step = state === "uploading" ? 0 : state === "indexed" ? 4 : done >= 1 ? 3 : done > 0 ? 2 : 1;
+  const pct = state === "uploading" ? 5 : state === "processing" ? Math.round(5 + 95 * done) : state === "indexed" ? 100 : 0;
+  const step = state === "uploading" ? 0 : state === "indexed" ? 4 : stage === "indexing" ? 3 : stage === "reading" || stage === "layout" ? 2 : 1;
   const name = displayFileName(fileName);
   const now = failed ? `${name} could not be read.` : state === "indexed" ? `${name} is ready.` : label;
 

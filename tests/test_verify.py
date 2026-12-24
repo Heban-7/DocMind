@@ -5,7 +5,15 @@ from __future__ import annotations
 from src.agents.query_agent import evidence_blocks
 from src.models.query import ToolName
 from src.query.evidence import EvidenceHit
-from src.query.verify import claim_numbers, missing_scope_terms, scope_terms, split_sentences, verify_answer
+from src.query.verify import (
+    claim_numbers,
+    missing_scope_terms,
+    scope_terms,
+    split_sentences,
+    undo_refusal,
+    verify_answer,
+    year_notes,
+)
 
 EV = [
     "Revenue from contracts with customers | 2021 = 73,270 (ETB million)",  # E1
@@ -111,3 +119,42 @@ def test_a_claims_own_figure_may_be_quoted_when_contradicting_it():
         strict=True,
     )
     assert v.sentences[0].status == "supported" and v.sentences[0].quoted_numbers == ["ETB 9 billion"] or v.sentences[0].quoted_numbers == ["9 billion"]
+
+
+def test_a_refusal_that_quotes_what_was_asked_becomes_the_answer():
+    refusal = "Not found in the document: profit before tax for 2022/23. It reports profit before tax as Birr 219,014,151 instead for the period 2022/23."
+    fixed = undo_refusal("What was the profit before tax in 2022/23?", refusal)
+    assert fixed == "The document reports profit before tax as Birr 219,014,151 for the period 2022/23."
+    check = verify_answer(fixed, ["Total assets 1", "2022/23 | 2021/22 / Profit before tax | 219,014,151 | 232,599,481"], question="What was the profit before tax in 2022/23?")
+    assert not check.not_found and check.cited == [2]
+
+
+def test_a_refusal_about_something_else_stays_a_refusal():
+    def undone(question, said):
+        return undo_refusal(question, f"Not found in the document: it. It reports {said}")
+
+    assert undone("What was the net profit in 2024/25?", "a net profit of 234 million instead for 2022/23") is None  # another year
+    assert undone("What was the inflation in Kenya in 2025?", "an inflation of 13.2% in 2025 instead") is None  # another country
+    assert undone("What was the net profit in 2022/23?", "gross premium of 2,010 instead for 2022/23") is None  # another figure
+    assert undone("What was the total expense in 2012?", "expense by programme and in total for 2012 instead. [E1]") is None  # no figure
+    assert undo_refusal("What was the net profit?", "The net profit was 234 [E1].") is None
+
+
+def test_a_fiscal_year_is_covered_by_the_year_it_ended_in():
+    ev = ["Profit before tax | Total 2023 = 219,014,151", "Position as at June 30, 2023"]
+    q = "What was the profit before tax in 2022/23?"
+    assert missing_scope_terms(q, " ".join(ev).lower()) == []
+    v = verify_answer("The profit before tax in 2022/23 was 219,014,151 [E1].", ev, question=q)
+    assert not v.not_found and "219,014,151" in v.answer
+    assert missing_scope_terms("What was the profit in 2023?", "profit 2022/23 = 5,000") == []
+    # still missing: another year, a year that is only part of another fiscal year or of a figure
+    assert "2035" in missing_scope_terms("What will the profit be in 2035?", "profit 2022/23 = 5,000 in 2023")
+    assert "2034" in missing_scope_terms("What will the profit be in 2034/35?", "profit 2022/23 = 5,000 in 2023")
+    assert "2021" in missing_scope_terms("What was the profit in 2021/22?", "profit 2022/23 = 5,000")
+    assert "2022" in missing_scope_terms("What was the profit in 2022/23?", "profit 2021 = 2,023 and 12.2023")
+
+
+def test_the_model_is_told_which_fiscal_year_a_column_is():
+    notes = year_notes("How did premiums change from 2021/22 to 2022/23?", ["Premiums | Total 2023 = 2,010", "Total 2022 = 1,357"])
+    assert len(notes) == 2 and "2023 in the evidence is the fiscal year 2022/23" in notes[1]
+    assert year_notes("What was the profit in 2022/23?", ["Profit | 2022/23 = 5"]) == []

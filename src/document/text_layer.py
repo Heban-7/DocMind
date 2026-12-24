@@ -12,6 +12,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from src.document.model import BBox, Block, BlockType
+from src.document.visible import drop_hidden_text
 
 LINE_TOLERANCE = 3.0  # points: words whose tops differ by less share a line
 FRAGMENT_GAP = 1.5  # points: "3" + "9,480,469" drawn as two runs are one number
@@ -195,6 +196,7 @@ def _reading_order(segments: list[Line], page_width: float) -> list[Line]:
 
 
 def analyse_page(page) -> TextLayerPage:
+    hidden = drop_hidden_text(page)
     words = read_words(page)
     char_count = sum(len(w.text) for w in words)
     sizes = [w.size for w in words for _ in range(len(w.text)) if w.size]
@@ -206,6 +208,7 @@ def analyse_page(page) -> TextLayerPage:
     text = " ".join(w.text for w in words)
     checks = {
         "chars": char_count,
+        "hidden_chars": hidden,  # in the file, but not shown on the page: left out
         "cid_glyphs": text.count("(cid:"),
         "replacement_chars": text.count("�"),
         "doubled_runs": len(_DOUBLED.findall(text)),

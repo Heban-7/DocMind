@@ -57,7 +57,7 @@ from src.models.query import QueryAnswer, ToolName, ToolTrace
 from src.query.evidence import EvidenceHit, ToolResult
 from src.query.provenance import assemble_provenance
 from src.query.tools import pageindex_navigate, semantic_search, structured_query
-from src.query.verify import CITE, NOT_FOUND, as_written, missing_scope_terms, verify_answer
+from src.query.verify import CITE, NOT_FOUND, as_written, missing_scope_terms, undo_refusal, verify_answer, year_notes
 from src.retrieval.embeddings import EmbeddingClient
 from src.stores.base import Stores
 
@@ -156,6 +156,8 @@ class QueryAgentDeps:
     planner: str = field(default_factory=lambda: os.getenv("DOCMIND_PLANNER", "auto"))  # auto | llm | rules
     profile: PromptProfile = field(default_factory=get_profile)
     mode: str = DEFAULT_MODE
+    # what to add to "Not found" while the document is still being read
+    unread_note: str = ""
 
 
 def _extract_json(text: str) -> dict[str, Any]:
@@ -226,7 +228,9 @@ def _order_hits(results: list[ToolResult], doc_id: str | None) -> list[EvidenceH
         for h in r.hits:
             if doc_id and h.doc_id and h.doc_id != doc_id:
                 continue
-            key = str(h.extra.get("fact_id") or h.chunk_id or "") or f"{h.tool.value}:{h.doc_id}:{h.page_number}:{h.excerpt[:80]}"
+            # two computed changes of one row begin with the same words: compare the whole text
+            said = h.excerpt if h.extra.get("computed") else h.excerpt[:80]
+            key = str(h.extra.get("fact_id") or h.chunk_id or "") or f"{h.tool.value}:{h.doc_id}:{h.page_number}:{said}"
             if key in seen:
                 continue
             seen.add(key)
@@ -492,6 +496,7 @@ class QueryAgent:
                     + ", ".join(as_written(standalone, m) for m in missing)
                     + ". If the question depends on them, the answer is not in the evidence."
                 )
+            notes += year_notes(standalone, [_evidence_text(h) + f" {h.extra.get('period') or ''}" for h in hits])
             multi = len({h.doc_id for h in hits if h.doc_id}) > 1
             prompt = answer_user_prompt(standalone, evidence_blocks(hits, multi_doc=multi), history=history, notes=notes)
             messages = [{"role": "system", "content": deps.profile.answer_prompt(mode)}, {"role": "user", "content": prompt}]
@@ -550,11 +555,13 @@ class QueryAgent:
 
             hits: list[EvidenceHit] = run.get("hits") or []
             draft = run.get("draft") or ""
+            asked = question if mode == "audit" else (state.get("standalone") or question)
+            draft = undo_refusal(asked, draft) or draft
             titles = " ".join({h.document_name for h in hits if h.document_name})
             check = verify_answer(
                 draft,
                 [_evidence_text(h) for h in hits],
-                question=question if mode == "audit" else (state.get("standalone") or question),
+                question=asked,
                 evidence_values=[_evidence_values(h) for h in hits],
                 titles=titles + " " + " ".join(d.document_name for d in deps.corpus if d.document_id == state.get("active_doc_id")),
                 strict=(mode == "audit"),
@@ -608,6 +615,8 @@ class QueryAgent:
                     status = "not_found"
                     final_text = f"{NOT_FOUND}: the cited evidence could not be located in the document."
                     marked = final_text
+            if status == "not_found" and deps.unread_note:
+                final_text = marked = f"{final_text}\n\n{deps.unread_note}"
             traces: list[ToolTrace] = run.get("traces") or []
             qa = QueryAnswer(
                 question=question,
@@ -767,6 +776,7 @@ def build_query_agent(
     mode: str | None = None,
     planner: str | None = None,
     profile: str | None = None,
+    unread_note: str = "",
 ) -> QueryAgent:
     """Factory: uses ``get_text_client()`` when ``llm`` is omitted.
 
@@ -796,6 +806,7 @@ def build_query_agent(
         max_citations=MAX_CITATIONS,
         profile=get_profile(profile),
         mode=normalize_mode(mode),
+        unread_note=unread_note,
     )
     if planner:
         deps.planner = planner

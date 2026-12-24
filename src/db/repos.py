@@ -107,10 +107,23 @@ class DocumentRow:
 
     @property
     def progress(self) -> float:
+        """Share of the reading that is done. The stages follow one another, so it only grows."""
         if self.status == "ready":
             return 1.0
-        return round(min(1.0, self.pages_done / self.page_count), 3) if self.page_count else 0.0
+        start, end = _STAGE_SHARE.get(self.stage, (0.0, 0.0))
+        done = min(1.0, self.pages_done / self.page_count) if self.page_count else 0.0
+        return round(start + (end - start) * done, 3)
 
+    @property
+    def pages_read(self) -> int:
+        """Pages read in full; the first look over every page ("reading") does not count."""
+        if self.status == "ready" or self.stage == "indexing":
+            return self.page_count
+        return min(self.pages_done, self.page_count) if self.stage == "layout" else 0
+
+
+# where each stage of the reading starts and ends, roughly by the time it takes
+_STAGE_SHARE = {"reading": (0.0, 0.1), "layout": (0.1, 0.9), "indexing": (0.9, 0.95)}
 
 _DOC_COLUMNS = (
     "id, sha256, file_name, page_count, status, storage_key, model_key, pages_needing_review,"

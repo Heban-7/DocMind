@@ -9,7 +9,7 @@ import pytest
 from src.document.model import BBox, Block, BlockType, DocumentModel, Page, PageQuality, Table, TableCell
 from src.llm.base import LLMClient, LLMResult
 from src.schemas import values as V
-from src.schemas.extract import choose_pages, extract_fields, page_kinds
+from src.schemas.extract import choose_pages, extract_fields, page_kinds, suggest_schema
 from src.schemas.schema import Schema, all_schemas, get_schema
 
 
@@ -242,3 +242,72 @@ def test_a_scanned_value_that_breaks_a_rule_is_read_again_from_the_image():
     assert eq.value == 3_000_000 and eq.status == "auto" and any("page image" in r for r in eq.reasons)  # Birr'000
     assert {r["name"]: r["passed"] for r in res.rules}["balance_sheet_adds_up"]
     assert set(vision.seen) == {"high"} and 4 in res.usage["pages_reread_from_image"]  # page 5 too: its profits were missing
+
+
+def test_two_pages_that_disagree_need_a_person():
+    """Two pages titled like the statement print two profits: neither may be accepted unseen."""
+    model, schema = _report(), get_schema("financial_statement_summary")
+    model.pages[5] = _page(6, "Statement of profit or loss, long-term insurance (Birr'000)", [
+        ["", "2023", "2022"], ["Profit before tax", "1,100", "800"], ["Profit for the year", "750", "600"]])
+    llm = _PageReader({
+        5: {"fields": {
+            "profit_before_tax": {"value": "1,000", "ref": "p5-t0-r1-c1", "confidence": 0.99},
+            "profit_after_tax": {"value": "750", "ref": "p5-t0-r3-c1", "confidence": 0.99},
+        }},
+        6: {"fields": {
+            "profit_before_tax": {"value": "1,100", "ref": "p6-t0-r1-c1", "confidence": 0.99},
+            "profit_after_tax": {"value": "750", "ref": "p6-t0-r2-c1", "confidence": 0.99},
+        }},
+    })
+    f = extract_fields(model, schema, llm).fields
+    assert f["profit_before_tax"].status == "needs_review"
+    assert any(r.startswith("another page gives") for r in f["profit_before_tax"].reasons)
+    assert f["profit_after_tax"].status == "auto"  # both pages agree
+    assert "disputed" not in f["profit_before_tax"].to_dict()
+
+
+def test_changes_in_equity_are_not_the_income_statement():
+    schema = get_schema("financial_statement_summary")
+    page = _page(6, "Statement of changes in equity for the year ended 30 June 2023. Total comprehensive income", [
+        ["", "Share capital", "Total"], ["Profit for the year", "0", "750"], ["Profit before tax", "0", "900"]])
+    assert page_kinds(page, schema)["income_statement"] < 4
+    both = _page(7, "Statement of profit or loss and statement of changes in equity", [["Profit for the year", "750"]])
+    assert page_kinds(both, schema)["income_statement"] >= 4
+
+
+def test_changes_in_equity_are_known_by_their_columns_too():
+    """The page's own title may be missing or wrong (a report whose designer left the last title on)."""
+    schema = get_schema("financial_statement_summary")
+    page = _page(6, "Statement of financial position as at 30 June 2023. Total comprehensive income", [
+        ["", "Capital", "Retained Earnings", "Legal Reserve", "Total Equity"],
+        ["Profit for the year", "-", "234", "-", "234"], ["Total equity", "1,617", "210", "102", "1,955"]])
+    kinds = page_kinds(page, schema)
+    assert max(kinds.values()) < 4
+
+
+def test_the_right_form_is_suggested_for_a_document():
+    assert suggest_schema(_report()) == "financial_statement_summary"
+    page = _page(1, "INVOICE No 12", [["Description", "Amount"], ["Chairs", "100"]])
+    assert suggest_schema(DocumentModel(doc_id="i", file_name="i.pdf", sha256="i", page_count=1, pages=[page])) == "invoice"
+    page = _page(1, "Minutes of the board", [["Name", "Vote"], ["Abebe", "yes"]])
+    assert suggest_schema(DocumentModel(doc_id="m", file_name="m.pdf", sha256="m", page_count=1, pages=[page])) is None
+
+
+def test_an_invoice_line_keeps_the_words_of_the_row_that_prints_its_figures():
+    schema = get_schema("invoice")
+    rows = [["No", "Description", "Unit", "Qty", "Unit Price", "Amount"]] + [
+        ["1", "Cement (bag)", "bag", "10", "1,180.00", "11,800.00"],
+        ["2", "Reinforcement bar", "pcs", "3", "5,770.00", "17,310.00"],
+        ["3", "Site delivery", "trip", "1", "1,500.00", "1,500.00"],
+        ["4", "Night delivery", "trip", "1", "1,500.00", "1,500.00"],
+    ]
+    model = DocumentModel(doc_id="i2", file_name="i.pdf", sha256="z", page_count=1, pages=[_page(1, "INVOICE", rows)])
+    slipped = [  # the figures of each row with the words of the next one
+        {"description": "Reinforcement bar", "quantity": "10", "unit_price": "1,180.00", "amount": "11,800.00", "ref": "p1-t0-r1-c0"},
+        {"description": "Site delivery", "quantity": "3", "unit_price": "5,770.00", "amount": "17,310.00", "ref": "p1-t0-r3-c0"},
+        {"description": "Night delivery", "quantity": "1", "unit_price": "1,500.00", "amount": "1,500.00", "ref": "p1-t0-r4-c0"},
+        {"description": "", "quantity": "1", "unit_price": "1,500.00", "amount": "1,500.00", "ref": ""},
+    ]
+    lines = extract_fields(model, schema, _PageReader({1: {"fields": {}, "items": slipped}})).fields["line_items"].value
+    assert [x["description"] for x in lines] == ["Cement (bag)", "Reinforcement bar", "Night delivery", "Site delivery"]
+    assert lines[1]["ref"] == "p1-t0-r2-c0"

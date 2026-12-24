@@ -25,9 +25,12 @@ export interface PdfPageViewerProps {
   onPageCount?: (n: number) => void;
   /** a public file to show instead of the account's document (the demo) */
   fileUrl?: string;
-  /** the citation's number, shown on the corner of its first box */
+  /** the citation's number, shown in the page margin beside its first box */
   mark?: number;
 }
+
+/** Pixels between a figure and its box, however small the page is drawn: the frame must not touch the digits. */
+const AIR = 5;
 
 /**
  * One PDF page with the cited regions drawn on it. The file is fetched once
@@ -139,14 +142,15 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
                   <EvidenceBox
                     key={i}
                     n={i === 0 ? mark : undefined}
+                    markLeft={2 - (b.x0 * scale - AIR)}
                     tone={b.tone === "secondary" ? "secondary" : "primary"}
                     label={b.label}
                     draw
                     style={{
-                      left: (b.x0 - 2) * scale,
-                      top: (b.top - 2) * scale,
-                      width: Math.max(6, (b.x1 - b.x0 + 4) * scale),
-                      height: Math.max(6, (b.bottom - b.top + 4) * scale),
+                      left: b.x0 * scale - AIR,
+                      top: b.top * scale - AIR,
+                      width: (b.x1 - b.x0) * scale + 2 * AIR,
+                      height: (b.bottom - b.top) * scale + 2 * AIR,
                     }}
                   />
                 ))}

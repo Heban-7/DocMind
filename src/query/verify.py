@@ -23,7 +23,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
-from src.facts.numbers import Number, find_numbers, looks_like_year
+from src.facts.numbers import PERIOD, Number, find_numbers, looks_like_year
+from src.facts.typed import normalize_period
 
 CITE = re.compile(r"\[E(\d{1,3})\]")
 _CITE_RUN = re.compile(r"(?:\s*\[E\d{1,3}\])+")
@@ -255,7 +256,91 @@ def missing_scope_terms(question: str, corpus_text: str) -> list[str]:
     letters = re.findall(r"[^\W\d_]", low)
     ethiopic = sum(1 for ch in letters if "ሀ" <= ch <= "፿")
     mostly_ethiopic = bool(letters) and ethiopic / len(letters) > 0.2
-    return [t for t in scope_terms(question) if t not in low and (t.isdigit() or not mostly_ethiopic)]
+    same_year = _same_years(question, low)
+    return [t for t in scope_terms(question) if t not in low and t not in same_year and (t.isdigit() or not mostly_ethiopic)]
+
+
+_FISCAL = re.compile(r"(?<!\d)((?:19|20)\d{2})\s*[/\-–]\s*(?:(?:19|20)?(\d{2}))(?!\d)")
+
+
+def _fiscal_years(text: str) -> dict[str, str]:
+    """``2022/23`` -> ``{"2022": "2023"}``: the year each fiscal year starts and ends in."""
+    out = {}
+    for start, end in _FISCAL.findall(text or ""):
+        year = str(int(start) + 1)
+        if year.endswith(end):
+            out[start] = year
+    return out
+
+
+def _printed(year: str, text: str) -> bool:
+    """Is the year printed on its own ("2023", "30 June 2023"), not as part of 2023/24 or of a figure?"""
+    return bool(re.search(rf"(?<![\d,./\-–]){year}(?![\d,]|\s*[/\-–]\s*\d|\.\d)", text or ""))
+
+
+def _same_years(question: str, text: str) -> set[str]:
+    """Years of the question that the text gives in the other notation: 2022/23 as "2023", 2023 as "2022/23"."""
+    asked = _fiscal_years(question)
+    ends = set(_fiscal_years(text).values())
+    out = {start for start, end in asked.items() if _printed(end, text)}
+    out |= {end for start, end in asked.items() if start in out or end in ends}
+    return out | {y for y in re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", question or "") if y in ends}
+
+
+def year_notes(question: str, evidence: list[str]) -> list[str]:
+    """What to tell the model when the evidence heads its columns with the year a fiscal year ended in."""
+    notes = []
+    for start, end in _fiscal_years(question).items():
+        name = f"{start}/{end[2:]}"
+        if any(_printed(end, t) and name not in t for t in evidence):
+            notes.append(f"A column or date headed {end} in the evidence is the fiscal year {name} (the year that ended in {end}).")
+    return notes
+
+
+# --- a refusal that holds the answer ------------------------------------------------
+
+_INSTEAD = re.compile(r"\b(?:it|the (?:document|report))\s+(?:only\s+)?reports?\s+(?P<what>.+)$", re.IGNORECASE | re.DOTALL)
+# words of a question that say nothing about which figure it asks for
+_ASKING = _QUESTION_STOP | set(
+    """company bank value amount number many much state stated given say show recorded reported result be been it he
+    she they we our your my please tell me give between at end ending with under""".split()
+)
+
+
+def _period_keys(text: str) -> set[str]:
+    return {normalize_period(m.group(0)) for m in PERIOD.finditer(text or "")}
+
+
+def _asked_words(text: str) -> set[str]:
+    """What a text measures: its words without periods, names in capitals (CBE) and question words."""
+    words = re.findall(r"[^\W\d_]+", PERIOD.sub(" ", text or ""))
+    stems = {_stem(w) for w in words if len(w) > 1 and not (w.isupper() and w.isascii())}
+    return {w for w in stems if w not in _ASKING and w not in _MONTHS}
+
+
+def undo_refusal(question: str, answer: str) -> str | None:
+    """The answer inside a refusal that quotes exactly what was asked, else None.
+
+    Small models write "Not found in the document: profit before tax for 2022/23. It reports
+    profit before tax as Birr 219,014,151 instead for 2022/23". When the quoted statement names
+    everything the question asks about and its periods, it is the answer; the check then looks
+    its figures up in the evidence like any other sentence's.
+    """
+    from src.query.question import without_source
+
+    if not (answer or "").strip().lower().startswith(NOT_FOUND.lower()):
+        return None
+    m = _INSTEAD.search(answer)
+    if m is None or not re.search(r"\binstead\b", m.group("what"), re.IGNORECASE):
+        return None
+    what = m.group("what").strip()
+    plain, asked = strip_cites(what), without_source(question or "")
+    if not any(not looks_like_year(n) for n in find_numbers(plain)):
+        return None
+    if not _period_keys(asked) <= _period_keys(plain) or not _asked_words(asked) <= _asked_words(plain):
+        return None
+    what = re.sub(r",?\s*\binstead\b", "", what, flags=re.IGNORECASE)
+    return "The document reports " + re.sub(r"\s+([.,;])", r"\1", what)
 
 
 # --- the check ---------------------------------------------------------------------

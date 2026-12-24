@@ -34,6 +34,7 @@ from src.facts.typed import facts_from_model
 from src.pageindex.builder import build_page_index
 from src.retrieval.embeddings import EmbeddingClient
 from src.retrieval.ingest import ingest_chunks
+from src.schemas.extract import suggest_schema
 from src.stores.base import Stores
 
 logger = logging.getLogger("docmind.pipeline")
@@ -368,6 +369,7 @@ def process_document(
         "texts_embedded": result.texts_embedded,
         "pageindex_sections": result.pageindex_sections,
         "embedded": result.embedded,
+        "suggested_schema": suggest_schema(model),
         "extraction_cost_usd": round(sum(float(p.get("cost_usd") or 0.0) for p in ledger), 6),
     }
     repos.mark_document_ready(

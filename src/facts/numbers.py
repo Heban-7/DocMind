@@ -144,7 +144,7 @@ def find_numbers(text: str) -> list[Number]:
     """Every number in running text, with sign, percent, scale word and currency."""
     out: list[Number] = []
     # Digits inside a period ("FY 2020/21", "August EFY2016") are not values.
-    taken = [(p.start(), p.end()) for p in _PERIOD.finditer(text)]
+    taken = [(p.start(), p.end()) for p in PERIOD.finditer(text)]
     for m in _IN_TEXT.finditer(text):
         if any(a <= m.start("num") < b for a, b in taken):
             continue
@@ -216,7 +216,7 @@ def scale_and_currency(text: str) -> tuple[float, str]:
     return scale, _currency(cur) if cur else ""
 
 
-_PERIOD = re.compile(
+PERIOD = re.compile(
     r"""\b(?:FY\s*)?(?:19|20)\d{2}\s*[/\-–]\s*(?:\d{2}|\d{4})\b
     |\b(?:Q[1-4]|H[12])\s*(?:FY\s*)?(?:19|20)\d{2}\b
     |\bFY\s*(?:19|20)?\d{2}\b
@@ -230,7 +230,7 @@ _PERIOD = re.compile(
 
 def find_period(text: str) -> str:
     """The first fiscal year, quarter, month-year or year mentioned, as printed."""
-    m = _PERIOD.search(text or "")
+    m = PERIOD.search(text or "")
     return re.sub(r"\s+", " ", m.group(0)).strip() if m else ""
 
 

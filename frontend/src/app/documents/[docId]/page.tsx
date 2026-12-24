@@ -37,7 +37,9 @@ function DocumentView({ docId }: { docId: string }) {
   const search = useSearchParams();
   const [doc, setDoc] = useState<DocumentInfo | null>(null);
   const [schemas, setSchemas] = useState<SchemaInfo[]>([]);
-  const [schema, setSchema] = useState<string>(search.get("schema") || "");
+  const [picked, setSchema] = useState<string>(search.get("schema") || "");
+  // until someone picks one: the form that fits this document, else the first
+  const schema = picked || doc?.suggested_schema || schemas[0]?.name || "";
   const [extraction, setExtraction] = useState<FieldExtraction | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [ledger, setLedger] = useState<DocumentLedger | null>(null);
@@ -66,10 +68,7 @@ function DocumentView({ docId }: { docId: string }) {
 
   useEffect(() => {
     fetchSchemas()
-      .then((s) => {
-        setSchemas(s);
-        setSchema((cur) => cur || s[0]?.name || "");
-      })
+      .then(setSchemas)
       .catch((e) => setError(e.message));
   }, [docId]);
 
@@ -143,6 +142,7 @@ function DocumentView({ docId }: { docId: string }) {
     setExtraction((ex) => (ex ? { ...ex, fields: ex.fields.map((x) => (x.field === f.field ? { ...x, ...f } : x)) } : ex));
 
   const fileName = displayFileName(doc?.file_name);
+  const form = schemas.find((s) => s.name === schema);
   const sameSchema = extraction && extraction.schema === schema;
 
   return (
@@ -153,7 +153,7 @@ function DocumentView({ docId }: { docId: string }) {
         <div className="flex items-center gap-2 text-small text-graphite">
           {doc && (
             <span role="status">
-              {doc.page_count} pages · {doc.status === "indexed" ? "ready" : reading ? `reading, ${doc.pages_done ?? 0} done` : "not read"}
+              {doc.page_count} pages · {doc.status === "indexed" ? "ready" : reading ? `${Math.round(100 * (doc.progress ?? 0))}% read` : "not read"}
             </span>
           )}
         </div>
@@ -225,7 +225,10 @@ function DocumentView({ docId }: { docId: string }) {
                   </div>
                 )}
               </div>
-              <p className="text-caption text-graphite mb-3">{schemas.find((s) => s.name === schema)?.description}</p>
+              <p className="text-caption text-graphite mb-3">
+                {form?.description}
+                {sameSchema && extraction.status === "done" && form?.fields.some((f) => f.type === "list") && " The CSV has one row per document; Excel also has every line."}
+              </p>
 
               {!loaded ? (
                 <p className="text-small text-graphite">Loading…</p>
@@ -236,7 +239,7 @@ function DocumentView({ docId }: { docId: string }) {
               ) : extraction.status === "failed" ? (
                 <p role="alert" className="text-small text-query">Reading the fields failed: {extraction.error}</p>
               ) : running ? (
-                <p className="text-small text-graphite" role="status">The worker is reading the statement pages; this takes about ten seconds.</p>
+                <p className="text-small text-graphite" role="status">DocMind is reading the fields. This usually takes 10 to 40 seconds.</p>
               ) : (
                 <FieldsTable
                   docId={docId}

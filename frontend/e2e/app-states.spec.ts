@@ -103,7 +103,7 @@ for (const size of [PHONE, WIDE]) {
     await expect(page.getByText("Hand over the first report.")).toBeVisible();
     const state = await readingReport(page);
     await page.locator("main input[type=file]").first().setInputFiles(PDF);
-    await expect(page.getByText("Reading page 1 of 4").first()).toBeVisible();
+    await expect(page.getByText("First look: page 1 of 4").first()).toBeVisible();
 
     await ask(page, "What was revenue?");
     await expect(page.getByText(/is still being read, so there is nothing to search in it yet/)).toBeVisible();
@@ -129,7 +129,7 @@ test("a server that stops answering for a moment does not end an upload", async 
   const state = await readingReport(page);
   await open(page, "/dashboard", WIDE);
   await page.locator("main input[type=file]").first().setInputFiles(PDF);
-  await expect(page.getByText("Reading page 1 of 4").first()).toBeVisible();
+  await expect(page.getByText("First look: page 1 of 4").first()).toBeVisible();
   state.off = true;
   await expect(page.getByText(/isn't answering. Trying again/).first()).toBeVisible();
   await expect(page.getByText("Failed", { exact: true })).toHaveCount(0);
@@ -144,9 +144,9 @@ test("reloading the page while a report is read keeps its progress", async ({ pa
   const state = await readingReport(page);
   await open(page, "/dashboard", WIDE);
   await page.locator("main input[type=file]").first().setInputFiles(PDF);
-  await expect(page.getByText("Reading page 1 of 4").first()).toBeVisible();
+  await expect(page.getByText("First look: page 1 of 4").first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Reading page 1 of 4").first()).toBeVisible();
+  await expect(page.getByText("First look: page 1 of 4").first()).toBeVisible();
   await expect(page.getByText("reading", { exact: true })).toBeVisible(); // in the library
   state.now = { ...report };
   await expect(page.getByRole("button", { name: "What was the profit for the year in 2025?" })).toBeVisible();
@@ -161,7 +161,7 @@ test("a report's fields can be read as soon as it is ready, without a reload", a
   await open(page, `/documents/${DOC}`, WIDE);
   const read = page.getByRole("button", { name: "Read the fields" });
   await expect(read).toBeDisabled();
-  await expect(page.getByText("4 pages · reading, 1 done")).toBeVisible();
+  await expect(page.getByText(/4 pages · \d+% read/)).toBeVisible();
   state.now = { ...report };
   await expect(read).toBeEnabled();
   await expect(page.getByText("4 pages · ready")).toBeVisible();

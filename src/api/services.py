@@ -82,6 +82,7 @@ def _doc_info(doc: DocumentRow) -> DocumentInfo:
         pages_done=doc.pages_done,
         progress=doc.progress,
         searchable=doc.searchable,
+        suggested_schema=(doc.stats or {}).get("suggested_schema"),
         error=doc.error if doc.status == "failed" else None,
     )
 
@@ -300,10 +301,21 @@ def authorize_chat(payload: ChatRequest, *, principal: Principal) -> tuple[Threa
         if not pinned.searchable:
             state = (
                 "failed to process" if pinned.status == "failed"
-                else f"still being read ({pinned.pages_done} of {pinned.page_count} pages)"
+                else f"still being read ({pinned.pages_read} of {pinned.page_count} pages)"
             )
             raise DocumentNotReadyError(f"{pinned.file_name} is {state}.")
     return thread, doc_pin
+
+
+def _unread_note(tenant_id: str, document_id: str | None) -> str:
+    """A question asked early may find nothing only because the page is not read yet: say so."""
+    doc = repos.get_document(tenant_id, document_id) if document_id else None
+    if doc is None or doc.status not in ("queued", "processing"):
+        return ""
+    return (
+        f"DocMind is still reading this report ({doc.pages_read} of {doc.page_count} pages so far), "
+        "so the answer may be on a page it has not read yet. Ask again when the report is ready."
+    )
 
 
 def _agent_for_chat(principal: Principal, document_id: str | None, model: str | None, mode: str) -> QueryAgent:
@@ -317,6 +329,7 @@ def _agent_for_chat(principal: Principal, document_id: str | None, model: str | 
         checkpointer=postgres_checkpointer(),
         corpus=_corpus(principal.tenant_id),
         mode=mode,
+        unread_note=_unread_note(principal.tenant_id, document_id),
     )
 
 

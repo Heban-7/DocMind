@@ -85,6 +85,8 @@ class Schema(BaseModel):
     pages: dict[str, list[str]] = Field(default_factory=dict)
     prefer_titles: list[str] = Field(default_factory=list)
     avoid_titles: list[str] = Field(default_factory=list)
+    other_titles: list[str] = Field(default_factory=list)  # pages that share words with `pages` but are none of them
+    other_columns: list[str] = Field(default_factory=list)  # a table headed by two of these is on such a page
     fields: dict[str, FieldSpec]
     rules: list[Rule] = Field(default_factory=list)
 

@@ -65,9 +65,10 @@ class FieldValue:
     status: str = "missing"  # auto | needs_review | missing
     reasons: list[str] = field(default_factory=list)
     alternatives: list[dict] = field(default_factory=list)
+    disputed: bool = False  # another page, just as good, prints another value
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {k: v for k, v in asdict(self).items() if k != "disputed"}
 
 
 @dataclass
@@ -150,7 +151,21 @@ def _table_lines(t, refs: dict[str, Ref]) -> list[str]:
     return out
 
 
-# --- choosing pages ----------------------------------------------------------------------
+# --- choosing the form and the pages -------------------------------------------------------
+
+
+def suggest_schema(model: DocumentModel, schemas: list[Schema] | None = None, *, first_pages: int = 40) -> str | None:
+    """The schema whose ``detect`` phrases the document prints most of; None when unsure."""
+    if schemas is None:
+        from src.schemas.schema import all_schemas
+
+        schemas = list(all_schemas().values())
+    text = " " + V.norm_text(" ".join(page_text(p) for p in model.pages[:first_pages])) + " "
+    found = {s.name: sum(1 for d in s.detect if f" {V.norm_text(d)} " in text) for s in schemas}
+    best = sorted(found.items(), key=lambda kv: -kv[1])
+    if not best or best[0][1] == 0 or (len(best) > 1 and best[0][1] == best[1][1]):
+        return None
+    return best[0][0]
 
 
 def page_text(page: Page) -> str:
@@ -189,9 +204,20 @@ def _has_words(phrase: str, lines: list[set[str]]) -> bool:
     return bool(words) and any(words <= line for line in lines)
 
 
+def _headed_by_other(page: Page, schema: Schema) -> bool:
+    """Do two of the schema's ``other_columns`` head a table's columns (share capital, legal reserve, ...)?"""
+    for t in page.tables:
+        first = max(1, t.header_rows())
+        heads = [set(V.norm_text(c.text).split()) for c in t.cells if c.row < first and c.col > 0]
+        if sum(1 for o in schema.other_columns if any(set(V.norm_text(o).split()) <= h for h in heads)) >= 2:
+            return True
+    return False
+
+
 def page_kinds(page: Page, schema: Schema) -> dict[str, float]:
     """How strongly a page is each of the schema's page kinds (0 = not at all)."""
     title = page_title(page)
+    other = _headed_by_other(page, schema)
     labels = [set(V.norm_text(x).split()) for x in _row_labels(page).splitlines()]
     full = [set(V.norm_text(x).split()) for x in page_text(page).splitlines()]
     out: dict[str, float] = {}
@@ -201,9 +227,11 @@ def page_kinds(page: Page, schema: Schema) -> dict[str, float]:
         rows = len(in_rows) + 0.5 * sum(1 for w in finds - in_rows if _has_words(w, full))
         # a scan may split or garble a title ("of Financial Position" / "Statement A$ AT ..."):
         # all its words anywhere in the top of the page is enough
-        title_words = set(V.norm_text(title).split())
+        # (unless it is another statement: changes in equity also says "total comprehensive income")
+        title_words = set() if any(t in title for t in schema.other_titles) else set(V.norm_text(title).split())
         titled = any(t in title or set(V.norm_text(t).split()) <= title_words for t in titles)
-        score = (4.0 if titled else 0.0) + rows
+        titled = titled and not other
+        score = (4.0 if titled else 0.0) + (0.5 * rows if other else rows)
         if titled and rows == 0:  # a contents page lists every title, with no figures
             score = 0.5
         out[kind] = score
@@ -510,9 +538,10 @@ def extract_fields(
             )
             fv._priority = conf + _page_priority(by_number[n], schema, spec)  # type: ignore[attr-defined]
             candidates[name].append(fv)
+        taken: set = set()  # the table rows the page's lines were already matched to
         for raw in data.get("items") or []:
             if isinstance(raw, dict):
-                items.append(_item(schema, raw, n, refs))
+                items.append(_item(schema, raw, n, refs, taken))
 
     fields: dict[str, FieldValue] = {}
     for name, spec in schema.fields.items():
@@ -539,6 +568,7 @@ def extract_fields(
         if others and getattr(others[0], "_priority", 0) >= getattr(best, "_priority", 0) - 0.1:
             best.reasons.append(f"another page gives {others[0].printed} (page {others[0].page})")
             best.confidence = round(best.confidence * 0.8, 3)
+            best.disputed = spec.type in ("money", "number", "date")  # names are printed in many forms
         best.alternatives = [{"value": o.value, "printed": o.printed, "page": o.page} for o in others[:3]]
         fields[name] = best
 
@@ -583,6 +613,9 @@ def _set_statuses(schema: Schema, fields: dict[str, FieldValue], *, fresh: bool 
     """Check the rules and give every field its status (auto / needs_review / missing)."""
     rules = check_rules(schema, fields)
     threshold = review_threshold()
+    # figures that add up settle which page is right; two pages that disagree without that need a person
+    sums = {r.name for r in schema.rules if r.kind in ("sum", "sum_of_items") and not r.soft}
+    settled = {n for r in rules if r["name"] in sums and r["passed"] and "not checked" not in r["detail"] for n in r["fields"]}
     for name, fv in fields.items():
         if fresh:
             fv.reasons = [r for r in fv.reasons if not r.startswith("breaks ")]
@@ -594,7 +627,8 @@ def _set_statuses(schema: Schema, fields: dict[str, FieldValue], *, fresh: bool 
         if broken:
             fv.reasons.append("breaks " + ", ".join(r["name"] for r in broken))
             conf = round(conf * 0.7, 3)
-        fv.status = "auto" if (fv.grounded and conf >= threshold and not broken) else "needs_review"
+        disputed = fv.disputed and name not in settled
+        fv.status = "auto" if (fv.grounded and conf >= threshold and not broken and not disputed) else "needs_review"
     return rules
 
 
@@ -851,8 +885,60 @@ def _same(spec: FieldSpec, a: Any, b: Any) -> bool:
     return a == b
 
 
-def _item(schema: Schema, raw: dict, page: int, refs: dict[str, Ref]) -> dict:
+def _table_row(ref: str | None) -> tuple[str, int] | None:
+    m = _CELL_REF.match(ref or "")
+    return (m.group(1), int(m.group(2))) if m else None
+
+
+def _prints(cell: str, figure: str) -> bool:
+    """Is ``figure`` this cell's figure? A short one must be all of it: "1" is not in "11,800.00"."""
+    if V.same_amount(V.parse_amount(cell), V.parse_amount(figure), rel=0.0):
+        return True
+    return len(V.digits(figure)) >= 5 and V.text_holds_amount(cell, figure)
+
+
+def _own_row(raw: dict, numeric: list[str], refs: dict[str, Ref], taken: set) -> list[str] | None:
+    """The cell ids of the table row that prints this line's figures, when one row does so best.
+
+    On a long invoice the model tends to slip a line: the figures of one row with the words of
+    the next. The figures say which row it is; of two equal rows, the first not used yet.
+    """
+    printed = [str(raw[c]) for c in numeric if raw.get(c) not in (None, "")]
+    rows: dict[tuple[str, int], list[str]] = {}
+    for rid in refs:
+        at = _table_row(rid)
+        if at:
+            rows.setdefault(at, []).append(rid)
+    score = {at: sum(any(_prints(refs[i].text, p) for i in ids) for p in printed) for at, ids in rows.items()}
+    best = max(score.values(), default=0)
+    if best < min(2, len(printed)) or best == 0:
+        return None
+    same = [at for at, n in score.items() if n == best]
+    cited = _table_row(clean_ref(raw.get("ref")))
+    free = [at for at in same if at not in taken]
+    row = cited if cited in free else (free or same)[0]
+    if best < 2 and len(same) > 1 and cited not in same:
+        return None  # one common figure ("1") names no row
+    taken.add(row)
+    return rows[row]
+
+
+def _row_words(ids: list[str], refs: dict[str, Ref]) -> str:
+    """A table row's longest cell of words: its description (not the line number, code or unit)."""
+    words = [refs[i].text.strip() for i in ids if re.search(r"[^\W\d_]{2,}", refs[i].text) and V.parse_amount(refs[i].text) is None]
+    return max(words, key=len, default="")
+
+
+def _item(schema: Schema, raw: dict, page: int, refs: dict[str, Ref], taken: set) -> dict:
     spec = next(s for s in schema.fields.values() if s.type == "list")
+    raw = dict(raw)
+    ids = _own_row(raw, [c for c, i in spec.item.items() if i.type in ("money", "number")], refs, taken)
+    if ids:
+        raw["ref"] = ids[0]
+        words = _row_words(ids, refs)
+        for col, i in spec.item.items():
+            if i.type == "text" and words and not V.same_text(str(raw.get(col) or ""), words):
+                raw[col] = words
     out: dict[str, Any] = {"page": page, "ref": clean_ref(raw.get("ref")), "grounded": True}
     for col, item_spec in spec.item.items():
         printed = raw.get(col)

@@ -259,3 +259,26 @@ def test_a_stream_that_stops_partway_is_asked_again_without_streaming():
     assert streams == [1]
     assert answer.status == "answered" and "120.7 billion" in answer.answer
     assert answer.provenance.citations[0].page_number == 4
+
+
+def test_a_refusal_that_quotes_the_asked_figure_is_answered_with_its_page():
+    llm = _ScriptedLLM(
+        [
+            "Not found in the document: import tax expenditures for FY 2020/21. It reports import tax expenditures "
+            "as ETB 120.7 billion instead for FY 2020/21."
+        ]
+    )
+    answer = _agent(llm).ask("What were import tax expenditures in FY 2020/21?")
+    assert answer.status == "answered" and answer.answer.startswith("The document reports import tax expenditures as ETB 120.7 billion")
+    assert [c.page_number for c in answer.provenance.citations] == [4]
+
+
+def test_nothing_found_in_a_report_still_being_read_says_so():
+    note = "DocMind is still reading this report (31 of 104 pages so far)."
+    refusal = "Not found in the document: net profit for 2020/21."
+    agent = _agent(_ScriptedLLM([refusal, "Import tax expenditures were ETB 120.7 billion [E1].\nFOLLOW-UPS: none"]))
+    agent.deps.unread_note = note
+    first = agent.ask("What was the net profit in 2020/21?")
+    assert first.status == "not_found" and first.answer.endswith(note)
+    second = agent.ask("What were import tax expenditures?")
+    assert second.status == "answered" and note not in second.answer

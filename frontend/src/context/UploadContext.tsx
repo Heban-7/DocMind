@@ -16,9 +16,11 @@ export interface ThreadUpload {
   fileName: string;
   /** the chosen file, for the retry; absent when the page was reloaded meanwhile */
   file?: File;
-  /** real progress reported by the server while the document is read (0-1) */
+  /** real progress reported by the server while the document is read (0-1); only grows */
   progress: number;
-  /** e.g. "Reading page 40 of 161" */
+  /** what the server is doing: queued, reading (a first look), layout (tables and scans), indexing */
+  stage?: string;
+  /** e.g. "Reading in full: 40 of 161 pages" */
   label: string;
   /** questions can already use the pages read so far */
   searchable: boolean;
@@ -53,10 +55,10 @@ function savedDocs(key: string): ThreadDocs {
 
 function progressLabel(info: DocumentInfo): string {
   const stage = info.stage || info.status;
-  if (stage === "queued") return "Waiting for a worker";
-  if (stage === "reading") return `Reading page ${info.pages_done ?? 0} of ${info.page_count}`;
-  if (stage === "layout") return `Tables and scans: ${info.pages_done ?? 0} of ${info.page_count} pages`;
-  if (stage === "indexing") return "Indexing";
+  if (stage === "queued") return "Waiting for its turn";
+  if (stage === "reading") return `First look: page ${info.pages_done ?? 0} of ${info.page_count}`;
+  if (stage === "layout") return `Reading in full: ${info.pages_done ?? 0} of ${info.page_count} pages`;
+  if (stage === "indexing") return "Preparing it for questions";
   if (stage === "retrying") return "Retrying after an error";
   return "Processing";
 }
@@ -126,7 +128,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       while (info.status !== "indexed" && info.status !== "failed") {
         report(
           answered
-            ? { state: "processing", progress: info.progress ?? 0, label: progressLabel(info), searchable: !!info.searchable }
+            ? { state: "processing", stage: info.stage, progress: info.progress ?? 0, label: progressLabel(info), searchable: !!info.searchable }
             : { label: "DocMind's server isn't answering. Trying again" },
         );
         if (info.searchable && !bound) {

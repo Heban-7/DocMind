@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { prefersReducedMotion } from "./motion";
-import { startSky } from "./sky";
+import { startSky } from "./sky-scene";
 
 /**
  * The homepage's sky, for another screen that opens with a question or a form:

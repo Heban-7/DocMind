@@ -1,0 +1,318 @@
+"""Mend what the layout and OCR engines get wrong in tables, using the page itself.
+
+* ``recover_labels``  a table found without its label column: the labels are on the
+  page as loose lines beside it, one per row, and go back into the table
+* ``second_look``     figures a scan's OCR read as debris ("mm 220", "OSX)", "- 6,890"):
+  the cell is cut out of the page, cleaned and read again on its own, twice; what
+  still cannot be read is marked ``[unreadable]`` instead of looking like a value
+* ``drop_false_minus`` a minus sign OCR invented, when the same amount stands without
+  it elsewhere in the document
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import os
+import re
+import statistics
+import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from src.document.model import BBox, Block, BlockType, Page, Table, TableCell
+from src.document.text_layer import TextLayerPage, Word, _y_lines, text_in_box
+from src.facts.numbers import find_numbers, looks_like_year, parse_cell
+
+logger = logging.getLogger("docmind.document")
+
+UNREADABLE = "[unreadable]"
+MAX_SECOND_LOOKS = 60  # cells per page; more than that is a picture, not a table
+
+_LETTER = re.compile(r"[^\W\d_]")
+_NOTHING = re.compile(r"^\W*(?:nil|n/?a|none)?\W*$", re.IGNORECASE)  # a dash, a dot, "nil"
+_LOOSE_MINUS = re.compile(r"^\s*[-–—]\s+(?=\(?\d)")
+_FIGURE = re.compile(r"\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?%?")
+_POINT_FOR_COMMA = re.compile(r"^\(?-?\d{1,3}(?:[.,]\d{3}){2,}\)?$")  # "(5.083,478,749)", "6,906,264.606"
+_FIGURE_HEADER = re.compile(r"(?:19|20)\d{2}|%|\b(?:birr|etb|usd|amount|total|value|price)\b", re.IGNORECASE)
+
+
+def _is_figure(text: str) -> bool:
+    return parse_cell(text) is not None
+
+
+# --- a table without its label column ---------------------------------------------------
+
+
+def recover_labels(table: Table, blocks: list[Block], tl: TextLayerPage | None) -> tuple[Table, list[Block]]:
+    """Give a table of bare numbers the labels printed to its left, row by row.
+
+    Only when no column holds words and the lines beside the table stand at the
+    height of its rows; otherwise both come back unchanged.
+    """
+    same = (table, blocks)
+    if tl is None or table.bbox is None or table.n_rows < 3:
+        return same
+    n_head = table.header_rows()
+    body = [c for c in table.cells if c.row >= n_head and c.text.strip()]
+    if not body or sum(1 for c in body if _LETTER.search(c.text)) > 0.1 * len(body):
+        return same
+    rows: dict[int, tuple[float, float]] = {}
+    for c in table.cells:
+        if c.bbox is not None and c.row_span == 1:
+            top, bottom = rows.get(c.row, (c.bbox.top, c.bbox.bottom))
+            rows[c.row] = (min(top, c.bbox.top), max(bottom, c.bbox.bottom))
+    body_rows = [r for r in rows if r >= n_head]
+    if len(body_rows) < 2:
+        return same
+    first, last = min(t for t, _ in rows.values()), max(b for _, b in rows.values())
+    left = min((c.bbox.x0 for c in table.cells if c.bbox is not None), default=table.bbox.x0)
+    beside = [w for w in tl.words if w.x1 <= left + 1 and first - 4 <= w.cy <= last + 4]
+    lines = _y_lines(beside)
+    placed: dict[int, list[list[Word]]] = {}
+    aligned = 0
+    above: int | None = None
+    for ln in lines:
+        middle = statistics.mean(w.cy for w in ln)
+        row = min(rows, key=lambda r: abs(sum(rows[r]) / 2 - middle))
+        if abs(sum(rows[row]) / 2 - middle) <= 4.0:
+            aligned += 1
+            above = row
+        elif above is None:  # words above the first row belong to something else
+            return same
+        else:
+            row = above  # the second line of a long label
+        placed.setdefault(row, []).append(ln)
+    if not lines or aligned < 0.75 * len(lines) or sum(1 for r in body_rows if r in placed) < 0.7 * len(body_rows):
+        return same
+    if not any(_LETTER.search(w.text) for w in beside) or statistics.median(len(ln) for ln in lines) > 10:
+        return same  # figures, or running text of a column beside the table
+
+    cells = [c.model_copy(update={"col": c.col + 1}) for c in table.cells]
+    for row, lns in placed.items():
+        words = [w for ln in lns for w in ln]
+        box = BBox(x0=min(w.x0 for w in words), top=min(w.top for w in words),
+                   x1=max(w.x1 for w in words), bottom=max(w.bottom for w in words))
+        cells.append(TableCell(row=row, col=0, text=" ".join(w.text for w in words), bbox=box,
+                               is_header=row < n_head, text_source="text_layer"))
+    cells.sort(key=lambda c: (c.row, c.col))
+    x0 = min(w.x0 for w in beside)
+    mended = table.model_copy(update={
+        "cells": cells, "n_cols": table.n_cols + 1,
+        "bbox": table.bbox.model_copy(update={"x0": min(x0, table.bbox.x0)}),
+    })
+    taken = {id(w) for w in beside}
+    rest = [w for w in tl.words if id(w) not in taken]
+    kept: list[Block] = []
+    for b in blocks:
+        if b.type is BlockType.TABLE:
+            kept.append(b.model_copy(update={"bbox": mended.bbox}) if b.text == table.table_id else b)
+        elif b.bbox is None or not any(b.bbox.contains_point(w.cx, w.cy, 1.5) for w in beside):
+            kept.append(b)
+        elif text := text_in_box(rest, b.bbox):
+            kept.append(b.model_copy(update={"text": text}))
+    return mended, kept
+
+
+# --- figures a scan could not read -------------------------------------------------------
+
+Reader = Callable[[list[BBox]], list[str | None]]
+
+
+def _figure_columns(table: Table) -> set[int]:
+    """Columns that hold figures: by their heading or by what could be read in them."""
+    n_head = max(1, table.header_rows())
+    grid = table.grid()
+    out = set()
+    for col in range(table.n_cols):
+        body = [row[col] for row in grid[n_head:] if not _NOTHING.match(row[col])]
+        figures = sum(1 for v in body if _is_figure(v))
+        words = sum(1 for v in body if len(re.findall(r"[A-Za-z]{4,}", v)) >= 2)
+        heading = " ".join(row[col] for row in grid[:n_head])
+        if body and words <= 0.2 * len(body) and (
+            figures >= 0.4 * len(body) or (figures >= 1 and _FIGURE_HEADER.search(heading))
+        ):
+            out.add(col)
+    return out
+
+
+def _doubtful(text: str) -> bool:
+    """Not one clean figure, and not two figures of neighbouring rows read together."""
+    if _LOOSE_MINUS.match(text):
+        return True
+    if _is_figure(text) or _NOTHING.match(text) or text == UNREADABLE:
+        return False
+    return _FIGURE.sub("", text).strip() != "" or not _FIGURE.search(text)
+
+
+def _long_figure(text: str) -> bool:
+    found = [n for n in find_numbers(text) if not looks_like_year(n)]
+    return len(found) == 1 and len(re.sub(r"\D", "", found[0].text)) >= 4
+
+
+def _expects_point(cell: TableCell, table: Table) -> bool:
+    if re.search(r"\d\.\d", cell.text):
+        return True
+    column = [c.text for c in table.cells if c.col == cell.col and c is not cell and _is_figure(c.text)]
+    return sum(1 for t in column if re.search(r"\d\.\d", t)) > 0.5 * len(column)
+
+
+def second_look(page_tables: list[Table], read: Reader) -> tuple[list[Table], dict]:
+    """Read the doubtful figures of a scanned page again, one cell at a time."""
+    targets: list[tuple[int, int, BBox]] = []  # table, cell, where to look
+    fixes: dict[tuple[int, int], str] = {}
+    for ti, table in enumerate(page_tables):
+        columns = _figure_columns(table)
+        if not columns:
+            continue
+        n_head = max(1, table.header_rows())
+        spans = {}
+        for col in range(table.n_cols):
+            boxes = [c.bbox for c in table.cells if c.col == col and c.col_span == 1 and c.row >= n_head and c.bbox]
+            if boxes:
+                spans[col] = (statistics.quantiles([b.x0 for b in boxes], n=10)[0] if len(boxes) > 1 else boxes[0].x0,
+                              statistics.quantiles([b.x1 for b in boxes], n=10)[-1] if len(boxes) > 1 else boxes[0].x1)
+        for ci, c in enumerate(table.cells):
+            if c.row < n_head or c.col not in columns:
+                continue
+            if "." in c.text and _POINT_FOR_COMMA.match(c.text.strip()):
+                fixes[ti, ci] = c.text.strip().replace(".", ",")
+                continue
+            if c.bbox is None or not _doubtful(c.text):
+                continue
+            row = [o for o in table.cells if o.row == c.row and o.bbox is not None and o is not c]
+            x0, x1 = spans.get(c.col, (c.bbox.x0, c.bbox.x1))
+            x0, x1 = min(x0, c.bbox.x0), max(x1, c.bbox.x1)
+            x0 = max([x0, *(o.bbox.x1 + 1 for o in row if o.bbox.x1 <= c.bbox.x0)])
+            x1 = min([x1, *(o.bbox.x0 - 1 for o in row if o.bbox.x0 >= c.bbox.x1)])
+            targets.append((ti, ci, BBox(x0=x0, top=c.bbox.top, x1=max(x1, x0 + 1), bottom=c.bbox.bottom)))
+    if not targets and not fixes:
+        return page_tables, {}
+    out = [t.model_copy(update={"cells": list(t.cells)}) for t in page_tables]
+    for (ti, ci), figure in fixes.items():
+        out[ti].cells[ci] = out[ti].cells[ci].model_copy(update={"text": figure})
+    looked = targets[:MAX_SECOND_LOOKS]
+    answers = (read([box for _, _, box in looked]) if looked else []) + [None] * (len(targets) - len(looked))
+    found = lost = 0
+    for (ti, ci, _), figure in zip(targets, answers):
+        c = out[ti].cells[ci]
+        if figure and "." not in figure and _expects_point(c, page_tables[ti]):
+            figure = None  # "166" where the column prints "16.6": the point was lost
+        if figure:
+            out[ti].cells[ci] = c.model_copy(update={"text": figure, "text_source": "ocr"})
+            found += 1
+        elif _LOOSE_MINUS.match(c.text):
+            continue  # the digits are clean; drop_false_minus decides about the sign
+        else:
+            lost += 1
+            if not _long_figure(c.text):
+                out[ti].cells[ci] = c.model_copy(update={"text": UNREADABLE})
+    return out, {"figures_read_again": found, "figures_unreadable": lost}
+
+
+def _clean_crop(image, scale: float):
+    """Dark figures on white, whatever the colours of the table: light digits on gold too."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
+    background = np.median(pixels.reshape(-1, 3), axis=0)
+    distance = np.abs(pixels - background).max(axis=2)
+    top = max(24.0, float(np.percentile(distance, 98)))
+    ink = 255 - np.clip(distance / top * 255, 0, 255).astype("uint8")
+    clean = Image.fromarray(ink)
+    if scale != 1.0:
+        clean = clean.resize((max(1, int(clean.width * scale)), max(1, int(clean.height * scale))), Image.LANCZOS)
+    framed = Image.new("L", (clean.width + 40, clean.height + 40), 255)
+    framed.paste(clean, (20, 20))
+    return framed.filter(ImageFilter.SHARPEN)
+
+
+def _read_figure(image) -> str | None:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    try:
+        done = subprocess.run(
+            ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789.,()-%"],
+            input=buffer.getvalue(), capture_output=True, timeout=20, env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    text = "".join(done.stdout.decode("utf-8", "replace").split())
+    return text if _FIGURE.fullmatch(text) and _is_figure(text) else None
+
+
+def figure_reader(pdf_path: Path, page_no: int) -> Reader:
+    """Read boxes of one page with Tesseract, one line of digits each.
+
+    Every box is read at two sizes; only a figure both agree on counts.
+    """
+
+    def read(boxes: list[BBox]) -> list[str | None]:
+        import pypdfium2 as pdfium
+        from docling.utils.locks import pypdfium2_lock
+
+        dpi = 400
+        with pypdfium2_lock:
+            doc = pdfium.PdfDocument(str(pdf_path))
+            try:
+                picture = doc[page_no - 1].render(scale=dpi / 72).to_pil()
+            finally:
+                doc.close()
+        k = dpi / 72
+
+        def one(box: BBox) -> str | None:
+            crop = picture.crop((
+                max(0, int((box.x0 - 3) * k)), max(0, int((box.top - 1.5) * k)),
+                min(picture.width, int((box.x1 + 3) * k)), min(picture.height, int((box.bottom + 1.5) * k)),
+            ))
+            if crop.width < 8 or crop.height < 8:
+                return None
+            first = _read_figure(_clean_crop(crop, 1.0))
+            return first if first and first == _read_figure(_clean_crop(crop, 0.6)) else None
+
+        picture.load()
+        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+            return list(pool.map(one, boxes))
+
+    return read
+
+
+# --- a minus sign that is not there ------------------------------------------------------
+
+
+def drop_false_minus(pages: list[Page]) -> int:
+    """``- 6,890`` on a scan becomes ``6,890`` when the document prints that amount without a sign.
+
+    The same amount may stand in another scale (6,889,699,330 for 6,890 million).
+    It stays when any page prints it as a negative.
+    """
+    doubtful = [
+        (table, i, c)
+        for p in pages if p.quality.engine == "ocr"
+        for table in p.tables
+        for i, c in enumerate(table.cells)
+        if _LOOSE_MINUS.match(c.text) and _is_figure(c.text)
+    ]
+    if not doubtful:
+        return 0
+    amounts: list[float] = []
+    for p in pages:
+        for table in p.tables:
+            for c in table.cells:
+                if not _LOOSE_MINUS.match(c.text) and (n := parse_cell(c.text)) is not None:
+                    amounts.append(n.value)
+        for b in p.blocks:
+            if b.type is not BlockType.TABLE:
+                amounts += [n.value * n.scale for n in find_numbers(b.text)]
+    changed = 0
+    for table, i, c in doubtful:
+        value = abs(parse_cell(c.text).value)
+        if value < 100:  # small numbers repeat by chance
+            continue
+        same = [a for a in amounts if a and any(abs(abs(a) - value * k) <= 0.0005 * value * k for k in (1e-6, 1e-3, 1, 1e3, 1e6))]
+        if same and all(a > 0 for a in same):
+            table.cells[i] = c.model_copy(update={"text": _LOOSE_MINUS.sub("", c.text)})
+            changed += 1
+    return changed

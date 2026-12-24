@@ -31,6 +31,7 @@ import pdfplumber
 
 from src.document import docling_engine
 from src.document.model import BBox, Block, BlockType, DocumentModel, Page, PageQuality, Table
+from src.document.repair import drop_false_minus, figure_reader, recover_labels, second_look
 from src.document.text_layer import (
     TextLayerPage,
     analyse_page,
@@ -93,12 +94,15 @@ def _heading_levels(text_pages: list[TextLayerPage]) -> dict[float, int]:
     return {s: i + 1 for i, s in enumerate(ranked)}
 
 
-def _reread(block: Block, tl: TextLayerPage | None) -> Block:
+def _reread(block: Block, tl: TextLayerPage | None) -> Block | None:
+    """The block in the PDF's own words; None when all it holds is text the page does not show."""
     if tl is None or block.bbox is None or block.type is BlockType.TABLE:
         return block
     text = text_in_box(tl.words, block.bbox)
     if text:
         return block.model_copy(update={"text": text})
+    if tl.checks.get("hidden_chars") and block.text.strip():
+        return block.model_copy(update={"text": ""}) if block.type is BlockType.FIGURE else None
     return block
 
 
@@ -115,6 +119,8 @@ def _reread_table(table: Table, tl: TextLayerPage | None) -> tuple[Table, float]
                 cells.append(c.model_copy(update={"text": text, "text_source": "text_layer"}))
                 replaced += 1
                 continue
+            if tl.checks.get("hidden_chars"):  # Docling read text here that the page does not show
+                c = c.model_copy(update={"text": ""})
         cells.append(c)
     return table.model_copy(update={"cells": cells}), replaced / max(1, len(table.cells))
 
@@ -396,13 +402,14 @@ def extract_document(
                 flags.append(f"docling failed ({dp.error if dp else 'no result'}); text layer used")
                 route = "text"
             else:
-                blocks = [_reread(b, tl) for b in dp.blocks]
+                blocks = [b for b in (_reread(b, tl) for b in dp.blocks) if b is not None]
                 for b in blocks:
                     if b.type is BlockType.HEADING:
                         b.level = _heading_level_for(b, tl, levels)
                 reread_share = []
                 for t in dp.tables:
                     t2, share = _reread_table(t, tl)
+                    t2, blocks = recover_labels(t2, blocks, tl)
                     tables.append(t2)
                     reread_share.append(share)
                     checks[f"{t2.table_id}"] = str(_table_checks(t2))
@@ -430,6 +437,16 @@ def extract_document(
             else:
                 blocks, tables = dp.blocks, dp.tables
                 confidence = dp.scores.get("ocr_score", 0.6)
+                if tables and docling_engine.tesseract_available():
+                    t0 = time.perf_counter()
+                    try:
+                        tables, looked = second_look(tables, figure_reader(pdf_path, n))
+                        checks.update(looked)
+                        if lost := looked.get("figures_unreadable"):
+                            flags.append(f"{lost} figure{'s' if lost > 1 else ''} on this scan could not be read: check the page")
+                    except Exception as exc:  # the first reading still stands
+                        logger.warning("second look failed on page %s: %s", n, exc)
+                    seconds += time.perf_counter() - t0
                 text = " ".join(b.text for b in blocks) + " ".join(c.text for t in tables for c in t.cells)
                 eth = len(re.findall(r"[ሀ-፿]", text))
                 lat = len(re.findall(r"[A-Za-z]", text))
@@ -493,6 +510,7 @@ def extract_document(
 
     _mark_running_headers(pages)
     _link_continued_tables(pages)
+    drop_false_minus(pages)
     return DocumentModel(
         doc_id=doc_id,
         file_name=pdf_path.name,

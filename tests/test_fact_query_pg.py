@@ -12,16 +12,16 @@ from src.db.pool import tenant_tx
 from src.facts.query import FactQuery
 from src.facts.typed import facts_from_model
 from src.stores.pg import PgFactStore
-from tests.test_facts import _model
+from tests.test_facts import _model, two_segment_model
 
 pytestmark = pytest.mark.usefixtures("pg")
 
 
-def _doc_with_facts() -> tuple[repos.Principal, str]:
+def _doc_with_facts(model=None) -> tuple[repos.Principal, str]:
     p = repos.create_tenant_with_owner(f"{uuid4().hex[:10]}@example.com", "x")
     doc = repos.new_document_id()
     repos.create_document(p, document_id=doc, sha256=uuid4().hex, file_name="r.pdf", storage_key="k")
-    PgFactStore(p.tenant_id).replace_doc_facts(doc, facts_from_model(_model(), doc_id=doc, document_name="r.pdf"))
+    PgFactStore(p.tenant_id).replace_doc_facts(doc, facts_from_model(model or _model(), doc_id=doc, document_name="r.pdf"))
     repos.mark_document_ready(p.tenant_id, doc, page_count=3, model_key=None, ledger=[])
     return p, doc
 
@@ -76,3 +76,16 @@ def test_queries_never_cross_tenants():
     store = PgFactStore(other.tenant_id)
     assert store.run_query(FactQuery(op="lookup", metric="fee income"), doc_id=doc).facts == []
     assert store.run_query(FactQuery(op="lookup", metric="fee income")).facts == []
+
+
+def test_fiscal_years_and_like_columns_in_sql():
+    p, doc = _doc_with_facts(two_segment_model())
+    store = PgFactStore(p.tenant_id)
+    looked = store.run_query(FactQuery(op="lookup", metric="profit before tax", periods=["2021/22"]), doc_id=doc)
+    assert looked.facts and looked.facts[0].value == 232_599_481
+    assert not store.run_query(FactQuery(op="lookup", metric="profit before tax", periods=["2024/25"]), doc_id=doc).facts
+    change = store.run_query(
+        FactQuery(op="difference", metric="gross premiums written", periods=["2021/22", "2022/23"]), doc_id=doc
+    )
+    assert change.computed[0].value == pytest.approx(652_435_242)
+    assert -15_202_692 not in [round(c.value) for c in change.computed]
