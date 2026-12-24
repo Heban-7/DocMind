@@ -123,7 +123,7 @@ flowchart TD
 - **Structural Integrity Protection**: Tables, bulleted clauses, and section hierarchies are never fragmented across chunk boundaries. Table headers are dynamically injected into sub-chunk schemas to ensure zero contextual drift.
 
 ### 4. Hybrid Retrieval and the PageIndex
-- **Hybrid Search**: Every chunk is embedded and keyword-indexed together with its document title and section path. A question is answered from pgvector similarity and Postgres full-text matches fused by reciprocal rank fusion, with quoted labels ("Government Bond") and references ("Table 3") as phrase votes. On the golden set the answer is in the top 5 chunks for 87% of questions (vectors alone: 74%).
+- **Hybrid Search**: Every chunk is embedded and keyword-indexed together with its document title and section path. A question is answered from pgvector similarity and Postgres full-text matches fused by reciprocal rank fusion, with quoted labels ("Government Bond") and references ("Table 3") as phrase votes. On the golden set the answer is in the top 5 chunks for 85% of questions (vectors alone: 74%).
 - **PageIndex**: A tree of the document's sections, built from real heading levels and kept in page order, lets the agent shortlist sections by heading.
 
 ### 5. Structured FactTable & SQL Query Execution
