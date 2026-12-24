@@ -1,0 +1,14 @@
+# Added to deploy/compose.yml by deploy/smoke/run.py: a stand-in for OpenAI, so
+# the test needs no key and costs nothing. Never used on the server.
+services:
+  api: &faked
+    environment:
+      PYTHONPATH: /smoke
+    volumes:
+      - ./smoke:/smoke:ro
+  worker: *faked
+  fake-openai:
+    image: ${DOCMIND_IMAGE:-ghcr.io/heban-7/docmind:latest}
+    command: ["python", "/smoke/fake_openai.py"]
+    volumes:
+      - ./smoke:/smoke:ro

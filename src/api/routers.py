@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
 from src.api.dependencies import get_principal, get_principal_or_file_link
 from src.api.limits import LimitReachedError, count_question
 from src.db.repos import AccessDeniedError, Principal
 
+from src.api.readiness import readiness
 from src.api.schemas import (
     ChatRequest,
     ChatResponse,
@@ -53,8 +54,18 @@ chat_router = APIRouter(tags=["chat"])
 
 @health_router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    """Liveness / readiness probe for load balancers and local frontend."""
+    """The API answers (used by the website and the container's health check)."""
     return HealthResponse(status="ok", version=API_VERSION)
+
+
+@health_router.api_route("/health/ready", methods=["GET", "HEAD"])
+def ready(response: Response) -> dict:
+    """The database, the worker and the disk are fine too; 503 when one is not (for an uptime monitor)."""
+    checks = readiness()
+    ok = all(checks.values())
+    if not ok:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {"status": "ok" if ok else "failing", "checks": checks}
 
 
 @upload_router.post(

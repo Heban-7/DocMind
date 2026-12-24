@@ -1,0 +1,119 @@
+# DocMind on one server: the database, the API, the worker that reads the
+# reports, HTTPS, and a nightly backup. The website runs on Vercel.
+#
+#   cd deploy && docker compose up -d
+#
+# Settings and secrets come from deploy/.env, which deploy/setup.sh writes
+# (deploy/.env.example explains each one). Only Caddy can be reached from
+# outside; the database and the API have no public port.
+name: docmind
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+x-docmind: &docmind
+  image: ${DOCMIND_IMAGE:-ghcr.io/heban-7/docmind:latest}
+  build:
+    context: ..
+  restart: unless-stopped
+  init: true
+  env_file: .env
+  environment: &docmind-env
+    DOCMIND_DATABASE_URL: postgresql://docmind:${DB_PASSWORD:?run deploy/setup.sh first}@db:5432/docmind
+    DOCMIND_CORS_ORIGINS: ${DOCMIND_CORS_ORIGINS:-${DOCMIND_SITE_URL:?run deploy/setup.sh first}}
+    # A public server: limits per visitor and account (src/api/limits.py)
+    DOCMIND_PUBLIC_LIMITS: ${DOCMIND_PUBLIC_LIMITS:-1}
+    DOCMIND_MAX_PAGES: ${DOCMIND_MAX_PAGES:-200}
+    # Model money per month: one account, and everybody together
+    DOCMIND_TENANT_MONTHLY_BUDGET_USD: ${DOCMIND_TENANT_MONTHLY_BUDGET_USD:-0.25}
+    DOCMIND_MONTHLY_BUDGET_USD: ${DOCMIND_MONTHLY_BUDGET_USD:-5}
+  volumes:
+    - storage:/data/storage
+  depends_on:
+    db: { condition: service_healthy }
+  logging: *logging
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docmind
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+      POSTGRES_DB: docmind
+    command: ["postgres", "-c", "shared_buffers=256MB"]
+    shm_size: 256m
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docmind -d docmind"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  api:
+    <<: *docmind
+    # --forwarded-allow-ips: only Caddy can reach this port, and it says who the
+    # visitor is; without it every visitor would share one limit
+    command: ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  worker:
+    <<: *docmind
+    command: ["python", "-m", "src.jobs.worker"]
+    # a report that needs too much memory stops the worker (which starts again
+    # and gives up on that report), never the whole server
+    mem_limit: ${DOCMIND_WORKER_MEMORY:-7g}
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOCMIND_API_DOMAIN: ${DOCMIND_API_DOMAIN:?run deploy/setup.sh first}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  backup:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    init: true
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: docmind
+      PGPASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+      PGDATABASE: docmind
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - storage:/data/storage
+      - ./backups:/backups
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      # unhealthy when the newest backup is more than 26 hours old
+      test: ["CMD-SHELL", "test -n \"$$(find /backups -name '20*.dump' -mmin -1560 | head -1)\""]
+      interval: 10m
+      timeout: 10s
+      start_period: 15m
+    logging: *logging
+
+volumes:
+  db:
+  storage:
+  caddy:

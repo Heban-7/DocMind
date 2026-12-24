@@ -1,0 +1,10 @@
+# Only what the image needs; everything else (keys in .env, PDFs, the website) stays out.
+*
+!pyproject.toml
+!uv.lock
+!LICENSE
+!rubric
+!src
+!deploy/bake_models.py
+**/__pycache__
+**/*.pyc
