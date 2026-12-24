@@ -4,7 +4,7 @@
 #   git clone https://github.com/Heban-7/DocMind.git
 #   sudo bash DocMind/deploy/setup.sh
 #
-# It installs Docker, asks four questions, writes deploy/.env, starts
+# It installs Docker, asks three questions, writes deploy/.env, starts
 # everything and turns on automatic updates. Running it again is safe: it
 # keeps the answers, the secrets and the data.
 set -euo pipefail
@@ -83,7 +83,8 @@ main() {
         theirs=$(getent ahostsv4 "$DOCMIND_API_DOMAIN" | awk 'NR==1{print $1}' || true)
         if [ -n "$mine" ] && [ "$mine" != "$theirs" ]; then
             die "$DOCMIND_API_DOMAIN points at '${theirs:-nothing}', but this server is $mine.
-Set its address to $mine (at DuckDNS: the 'current ip' box), wait a minute, and run this again."
+Set its address to $mine (at DuckDNS: the 'current ip' box), wait a minute, and run this again.
+If the name itself is wrong, correct it first: sudo nano $PWD/.env"
         fi
         echo "$DOCMIND_API_DOMAIN points at this server."
     fi
@@ -97,22 +98,27 @@ Set its address to $mine (at DuckDNS: the 'current ip' box), wait a minute, and 
     fi
     docker compose pull -q --ignore-buildable
     docker compose up -d --remove-orphans
+    docker compose restart caddy # asks for the certificate again now, if it failed before
 
-    say "5 of 5  Checking"
+    say "5 of 5  Checking (up to five minutes)"
+    # Asked on this machine, because not every network lets a server call its own
+    # public address. The certificate still proves that the ports are open: it is
+    # only given out after a visit from outside.
     local url=https://$DOCMIND_API_DOMAIN/health/ready insecure=()
+    local here=(--resolve "$DOCMIND_API_DOMAIN:443:127.0.0.1")
     [ "$DOCMIND_API_DOMAIN" != localhost ] || insecure=(-k)
     for _ in $(seq 60); do
-        if curl -fsS "${insecure[@]}" --max-time 5 "$url" >/dev/null 2>&1; then
+        if curl -fsS "${insecure[@]}" "${here[@]}" --max-time 5 "$url" >/dev/null 2>&1; then
             install_updates
             say "DocMind is running: https://$DOCMIND_API_DOMAIN/health/ready"
-            echo "Next: put NEXT_PUBLIC_API_URL=https://$DOCMIND_API_DOMAIN in the Vercel project (deploy/README.md, step 5)."
+            echo "Next: put NEXT_PUBLIC_API_URL=https://$DOCMIND_API_DOMAIN in the Vercel project if it is not there yet, then go on with step 5 of deploy/README.md."
             return
         fi
         sleep 5
     done
     docker compose ps
     die "DocMind started, but $url does not answer.
-Most often ports 80 and 443 are still closed in the server's network rules (deploy/README.md, step 2).
+Most often ports 80 and 443 are still closed in the server's network rules (deploy/README.md, step 3).
 Otherwise look at: cd $PWD && sudo docker compose logs --tail 50"
 }
 

@@ -35,7 +35,7 @@ main() {
     if [ -n "$old" ] && docker tag "$old" docmind:previous 2>/dev/null; then back=docmind:previous; fi
     if ! docker compose pull -q api 2>/dev/null; then
         log "$image cannot be downloaded, so nothing was updated. To build it here instead:"
-        log "git pull && cd deploy && docker compose build api && docker compose up -d"
+        log "cd $PWD && sudo git pull && sudo docker compose build api && sudo docker compose up -d"
         exit 0
     fi
     new=$(docker image inspect -f '{{.Id}}' "$image")
