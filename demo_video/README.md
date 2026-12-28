@@ -31,6 +31,7 @@ uv run python demo_video/capture/prepare.py "<a report>.pdf"
 node demo_video/capture/record.mjs upload ask fields pages
 node demo_video/capture/render_page.mjs refinery 13
 node demo_video/capture/render_page.mjs home 11
+node demo_video/capture/render_page.mjs sky 16
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/speak.py
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/music.py
 node demo_video/film/render.mjs

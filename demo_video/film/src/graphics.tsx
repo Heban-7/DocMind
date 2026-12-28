@@ -1,7 +1,7 @@
 // The drawn scenes: the wall of pages, the problem, the results and the closing card.
 import React from "react";
 import { AbsoluteFill, Img, random } from "remotion";
-import { asset, C, clamp, display, during, ease, lerp, out, sans, Sky, span, useScene, useT } from "./kit";
+import { asset, C, type Clip, clamp, display, during, ease, lerp, out, sans, Sky, span, useScene, useT } from "./kit";
 
 const page = (n: number) => asset(`film/public/pages/cbe-${String(n).padStart(3, "0")}.jpg`);
 
@@ -278,25 +278,28 @@ export function Results() {
 
 /* ── The close ── */
 
-export function Close() {
+export function Close({ clips }: { clips: Record<string, Clip> }) {
   const t = useT();
   const { s } = useScene();
   const a = ease(span(t, 0.05, 0.7));
-  const card = ease(span(t, s(3) - 0.35, s(3) + 0.45));
+  const gone = ease(span(t, s(3) - 0.6, s(3) - 0.2));
+  const card = ease(span(t, s(3) - 0.25, s(3) + 0.5));
+  const sky = clips.sky.frames;
   return (
-    <AbsoluteFill>
-      <Sky />
-      <div style={{ position: "absolute", left: 0, right: 0, top: 285, textAlign: "center", opacity: a * (1 - card), transform: `translateY(${(1 - a) * 30 - card * 30}px)`, color: C.ink, font: `700 118px/1.12 ${display}`, letterSpacing: "-0.035em" }}>
+    <AbsoluteFill style={{ background: C.night }}>
+      {/* the homepage's own sky, without its words */}
+      <Img src={asset(`capture/out/sky/${sky[Math.min(sky.length - 1, Math.floor(t * 30))][1]}`)} style={{ position: "absolute", width: 1920, height: 1080 }} />
+      <div style={{ position: "absolute", left: 0, right: 0, top: 285, textAlign: "center", opacity: a * (1 - gone), transform: `translateY(${(1 - a) * 30 - gone * 24}px)`, color: C.ink, font: `700 118px/1.12 ${display}`, letterSpacing: "-0.035em" }}>
         <div>Hours given back.</div>
         <div style={{ opacity: ease(span(t, s(2) - 0.1, s(2) + 0.35)), color: C.gold }}>Proof behind every number.</div>
       </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 250, opacity: card, transform: `translateY(${(1 - card) * 36}px)`, display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 230, opacity: card, transform: `translateY(${(1 - card) * 36}px)`, display: "flex", flexDirection: "column", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 34 }}>
           <Img src={asset("film/public/logo.jpg")} style={{ width: 150, height: 150, borderRadius: 36, boxShadow: "0 20px 60px rgba(2,8,30,.5)" }} />
           <div style={{ font: `700 150px/1 ${display}`, letterSpacing: "-0.04em", color: C.ink }}>DocMind</div>
         </div>
-        <div style={{ marginTop: 44, font: `600 52px/1.25 ${display}`, letterSpacing: "-0.02em", color: C.pale }}>Hand over the report. Ask what you want to know.</div>
-        <div style={{ marginTop: 60, padding: "16px 36px", borderRadius: 999, background: "rgba(5,15,48,.72)", color: C.ink, font: `600 34px ${sans}` }}>Designed and built by Liul Teshome</div>
+        <div style={{ marginTop: 44, font: `600 52px/1.25 ${display}`, letterSpacing: "-0.02em", color: C.ink }}>Hand over the report. Ask what you want to know.</div>
+        <div style={{ marginTop: 56, padding: "16px 36px", borderRadius: 999, background: "rgba(5,15,48,.78)", color: C.ink, font: `600 34px ${sans}` }}>Designed and built by Liul Teshome</div>
       </div>
     </AbsoluteFill>
   );

@@ -84,7 +84,7 @@ export function Ask({ clips }: { clips: Clips }) {
         shots={[
           { ...wide, at: 0 },
           { ...lookAt(c.boxes.composer, 1.45), at: s(0) + 0.1, dur: 1.3 },
-          { x: ax + aw / 2, y: ay + ah / 2 + 20, z: 1.6, at: s(2) - 0.35, dur: 1.2 },
+          { x: ax + aw / 2, y: ay + ah / 2 + 20, z: 1.6, at: sent + 0.3, dur: 1.2 },
           { x: ax + aw / 2, y: ay + ah / 2 - 5, z: 2.25, at: s(4) - 0.15, dur: 1.2 },
           { ...wide, at: s(6) - 0.1, dur: 1.1 },
           { x: c.boxes.box1[0] - 105, y: c.boxes.box1[1] + 20, z: 2.15, at: s(7) - 0.1, dur: 1.5 },

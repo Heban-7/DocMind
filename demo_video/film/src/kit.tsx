@@ -102,14 +102,19 @@ export interface Shot {
   z: number;
   dur?: number;
 }
+/** While the camera rests it keeps closing in, very slowly, so no picture stands dead still. */
+const CREEP = 0.004;
 export function camera(shots: Shot[], t: number) {
   let now = { x: shots[0].x, y: shots[0].y, z: shots[0].z };
-  for (const s of shots.slice(1)) {
+  let rests = 0;
+  shots.slice(1).forEach((s, i) => {
+    if (t <= s.at) return;
+    now.z *= 1 + CREEP * Math.max(0, s.at - rests);
     const u = ease(span(t, s.at, s.at + (s.dur ?? 1.1)));
-    if (u <= 0) break;
     now = { x: lerp(now.x, s.x, u), y: lerp(now.y, s.y, u), z: Math.exp(lerp(Math.log(now.z), Math.log(s.z), u)) };
-  }
-  return now;
+    rests = shots[i + 1].at + (s.dur ?? 1.1);
+  });
+  return { ...now, z: now.z * (1 + CREEP * Math.max(0, t - rests)) };
 }
 /** Look at a recorded box, with the zoom chosen so that it fills `fill` of the width or height. */
 export function lookAt(box: [number, number, number, number], z: number): { x: number; y: number; z: number } {

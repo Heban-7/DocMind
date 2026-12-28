@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Img } from "remotion";
 import type { FilmProps } from "./Film";
-import { asset, C, display, sans, Sky } from "./kit";
+import { asset, C, display, sans } from "./kit";
 
 /** The picture shown before the video plays. */
 export function Poster({ clips }: FilmProps) {
@@ -11,7 +11,7 @@ export function Poster({ clips }: FilmProps) {
   const z = 2.05;
   return (
     <AbsoluteFill>
-      <Sky warm={0.9} />
+      <Img src={asset(`capture/out/sky/${clips.sky.frames[200][1]}`)} style={{ position: "absolute", width: 1920, height: 1080 }} />
       <div style={{ position: "absolute", left: 860, top: 150, width: 1180, height: 780, borderRadius: 30, overflow: "hidden", boxShadow: "0 50px 130px rgba(2,8,30,.7), 0 0 0 2px rgba(120,155,235,.5)" }}>
         <Img src={asset(`capture/out/ask/${still}`)} style={{ position: "absolute", width: 1600 * z, height: 900 * z, left: -930 * z, top: -178 * z }} />
       </div>

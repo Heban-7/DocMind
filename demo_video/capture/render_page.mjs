@@ -1,5 +1,5 @@
 // The two moving scenes of the homepage, drawn frame by frame with the page's own clock held still,
-// so they are perfectly smooth however long a frame takes:  node render_page.mjs home 11 | refinery 14
+// so they are perfectly smooth however long a frame takes:  node render_page.mjs home 11 | refinery 13 | sky 16
 import fs from "node:fs";
 import path from "node:path";
 import { open, OUT, SITE, sleep, VIEW } from "./lib.mjs";
@@ -25,6 +25,8 @@ if (name === "refinery") {
   await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), range[0]);
   for (let i = 0; i < 90; i++) await page.clock.runFor(33);
 }
+// only the moving sky, for words of the film's own
+if (name === "sky") await page.addStyleTag({ content: "body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }" });
 const frames = [];
 const began = Date.now();
 const cdp = await page.context().newCDPSession(page);
