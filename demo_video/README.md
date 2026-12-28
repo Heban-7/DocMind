@@ -35,6 +35,7 @@ node demo_video/capture/render_page.mjs sky 16
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/speak.py
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/music.py
 node demo_video/film/render.mjs
+node demo_video/film/render.mjs poster
 ```
 
 ## Use another voice
