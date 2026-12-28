@@ -1,0 +1,25 @@
+# HTTPS for the API. Caddy gets the certificate itself and renews it.
+{$DOCMIND_API_DOMAIN} {
+	# a PDF may be 50 MB (DOCMIND_MAX_UPLOAD_MB); a little more for the form around it
+	request_body {
+		max_size 55MB
+	}
+
+	# JSON only: an answer is sent word by word, and compressing it would hold it back
+	encode {
+		zstd
+		gzip
+		match header Content-Type application/json*
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	reverse_proxy api:8000 {
+		flush_interval -1
+	}
+}

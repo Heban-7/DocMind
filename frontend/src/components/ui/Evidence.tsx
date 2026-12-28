@@ -59,6 +59,8 @@ interface EvidenceBoxProps {
   /** position and size on the drawn page, in CSS pixels */
   style: CSSProperties;
   n?: number;
+  /** where the number goes, in pixels from the box's left edge: the page margin, so it covers no figure */
+  markLeft?: number;
   /** "secondary" marks where a model said it read a value it could not ground: dashed, no fill */
   tone?: "primary" | "secondary";
   label?: string;
@@ -71,7 +73,7 @@ interface EvidenceBoxProps {
  * cited figure. Lives inside a `.document-page`, which keeps the light-theme
  * evidence colours because the page itself is always white.
  */
-export function EvidenceBox({ style, n, tone = "primary", label, draw = false }: EvidenceBoxProps) {
+export function EvidenceBox({ style, n, markLeft, tone = "primary", label, draw = false }: EvidenceBoxProps) {
   // spans, so a box can sit inside a paragraph as well as over a page
   return (
     <span
@@ -86,13 +88,15 @@ export function EvidenceBox({ style, n, tone = "primary", label, draw = false }:
       {/* the highlighter fill, drawn across once (reduced motion: shown at once) */}
       {tone === "primary" && (
         <span
-          className={`absolute inset-0 bg-highlight/30 ${draw ? "animate-draw" : ""}`} />
+          className={`absolute inset-0 bg-highlight/30 mix-blend-multiply ${draw ? "animate-draw" : ""}`} />
       )}
-      {/* the number sits outside the box, to its right: figures in a table are
-          right-aligned, so the space after a cell is the emptiest, and after a
-          paragraph it is the page margin */}
+      {/* the number sits outside the box: in the page margin when the caller knows
+          where that is (a wide table leaves no room beside a cell), else to its right */}
       {n != null && (
-        <span className="absolute left-full top-1/2 ml-1 -translate-y-1/2 min-w-5 h-5 px-1 rounded-sm bg-highlight text-black text-caption font-bold leading-5 text-center shadow-dialog">
+        <span
+          style={markLeft == null ? undefined : { left: markLeft, marginLeft: 0 }}
+          className="absolute left-full top-1/2 ml-1 -translate-y-1/2 min-w-5 h-5 px-1 rounded-sm bg-highlight text-black text-caption font-bold leading-5 text-center shadow-dialog"
+        >
           {n}
         </span>
       )}

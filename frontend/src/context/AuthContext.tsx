@@ -8,7 +8,7 @@ import {
   setStoredToken,
   getStoredToken,
   clearStoredToken,
-  OfflineError,
+  ApiError,
 } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 
@@ -36,8 +36,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // On mount, check the stored token. A server that is off says nothing about
-  // the token, so it is kept and checked again until the server answers.
+  // On mount, check the stored token. A server that is off, or answers with an
+  // error of its own, says nothing about the token: it is kept and checked again.
   useEffect(() => {
     let live = true;
     let timer = 0;
@@ -51,15 +51,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsOffline(false);
       } catch (err) {
         if (!live) return;
-        if (err instanceof OfflineError) {
-          setIsOffline(true);
-          timer = window.setTimeout(check, 4000);
-        } else {
-          // expired or invalid
+        if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+          // expired, invalid, or an account that no longer exists
           clearStoredToken();
           setToken(null);
           setUser(null);
           setIsOffline(false);
+        } else {
+          setIsOffline(true);
+          timer = window.setTimeout(check, 4000);
         }
       }
       setIsLoading(false);
@@ -115,6 +115,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setError(null);
     if (typeof window !== "undefined") {
+      // a full page load, so nothing of this account stays in memory
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/login";
     }
   }, []);

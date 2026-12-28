@@ -1,4 +1,4 @@
-# Local development services. Production compose arrives in milestone M10.
+# Local development services. The production setup is in deploy/.
 #
 #   docker compose -f docker-compose.dev.yml up -d db
 #

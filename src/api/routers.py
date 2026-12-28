@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
 from src.api.dependencies import get_principal, get_principal_or_file_link
+from src.api.limits import LimitReachedError, count_question
 from src.db.repos import AccessDeniedError, Principal
 
+from src.api.readiness import readiness
 from src.api.schemas import (
     ChatRequest,
     ChatResponse,
@@ -22,6 +24,7 @@ from src.api.schemas import (
 )
 from src.api.services import (
     DocumentNotReadyError,
+    delete_document,
     document_events,
     document_ledger,
     document_link,
@@ -51,8 +54,18 @@ chat_router = APIRouter(tags=["chat"])
 
 @health_router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    """Liveness / readiness probe for load balancers and local frontend."""
+    """The API answers (used by the website and the container's health check)."""
     return HealthResponse(status="ok", version=API_VERSION)
+
+
+@health_router.api_route("/health/ready", methods=["GET", "HEAD"])
+def ready(response: Response) -> dict:
+    """The database, the worker and the disk are fine too; 503 when one is not (for an uptime monitor)."""
+    checks = readiness()
+    ok = all(checks.values())
+    if not ok:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {"status": "ok" if ok else "failing", "checks": checks}
 
 
 @upload_router.post(
@@ -71,6 +84,8 @@ def upload_pdf(
     """
     try:
         return process_upload(file, principal=principal)
+    except LimitReachedError:
+        raise
     except SpendingCapError as exc:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from exc
     except ValueError as exc:
@@ -109,6 +124,18 @@ def get_document(doc_id: str, principal: Principal = Depends(get_principal)) -> 
     """Status and progress of one document (queued, processing, indexed, failed)."""
     try:
         return get_document_status(doc_id, principal=principal)
+    except AccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
+
+
+@upload_router.delete("/documents/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_document(doc_id: str, principal: Principal = Depends(get_principal)) -> None:
+    """Delete a document for good: its PDF, everything read from it, and the chats about it.
+
+    Works while the document is still being read: the worker then stops.
+    """
+    try:
+        delete_document(doc_id, principal=principal)
     except AccessDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.") from exc
 
@@ -200,6 +227,7 @@ def document_questions(doc_id: str, principal: Principal = Depends(get_principal
 
 def _prepare_or_raise(payload: ChatRequest, principal: Principal):
     """Checks that become status codes; they run before an answer (or a stream) starts."""
+    count_question(principal)
     try:
         return prepare_chat(payload, principal=principal)
     except AccessDeniedError as exc:

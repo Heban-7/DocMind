@@ -19,6 +19,11 @@ from src.config import REFINERY_DIR
 _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
 
 
+def document_prefix(tenant_id: str, document_id: str) -> str:
+    """Everything kept for one document."""
+    return f"{tenant_id}/documents/{document_id}"
+
+
 def document_source_key(tenant_id: str, document_id: str) -> str:
     return f"{tenant_id}/documents/{document_id}/source.pdf"
 
@@ -76,6 +81,11 @@ class LocalBlobStore:
             shutil.rmtree(path)
         elif path.exists():
             path.unlink()
+
+
+def storage_root() -> Path:
+    """The folder whose disk the stored files are on."""
+    return LocalBlobStore().root
 
 
 def get_blob_store() -> BlobStore:

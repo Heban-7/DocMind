@@ -224,6 +224,7 @@ export interface DocumentInfo extends DocumentProgress {
   file_name: string;
   page_count: number;
   strategy_tier: string;
+  suggested_schema?: string | null;
 }
 
 export interface DocumentListResponse {

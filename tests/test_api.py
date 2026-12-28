@@ -226,7 +226,7 @@ def test_stream_reports_a_provider_failure_as_an_error_event():
             _json.loads(c[len("data: "):])
             for c in services.run_chat_stream(services.ChatRequest(message="q", thread_id="t"), principal=_PRINCIPAL, prepared=prepared)
         ]
-    assert events == [{"type": "error", "kind": "network", "message": "Could not reach openai (network error). Please try again."}]
+    assert events == [{"type": "error", "kind": "network", "message": "Could not reach OpenAI (network error). Please try again."}]
 
 
 def test_history_mocked():

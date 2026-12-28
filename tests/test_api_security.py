@@ -139,6 +139,12 @@ def test_register_login_me_and_bad_credentials(client):
     assert client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"}).status_code == 401
 
 
+@pytest.mark.parametrize("email", ["notanemail", "a@b", "two words@example.com", "a@@example.com", "@example.com", "a@example."])
+def test_an_account_needs_a_real_email_address(client, email):
+    res = client.post("/api/auth/register", json={"email": email, "password": "pass-1234"})
+    assert res.status_code == 422 and "name@company.com" in res.json()["detail"][0]["msg"]
+
+
 def test_every_new_account_gets_its_own_tenant(client):
     a, b = _account(client), _account(client)
     ta = jwt.decode(a["token"], options={"verify_signature": False})["tid"]

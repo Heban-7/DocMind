@@ -142,20 +142,20 @@ class PgChunkStore(_TenantBound):
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
                  ORDER BY c.embedding <=> %(v)s::vector LIMIT %(n)s
             ), kw AS (
-                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC) AS r
+                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id) AS r
                   FROM chunks c JOIN documents d ON d.id = c.document_id,
                        to_tsquery('english', %(tsq)s) q
                  WHERE %(has_t)s AND d.searchable AND c.tsv @@ q
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
-                 ORDER BY ts_rank_cd(c.tsv, q) DESC LIMIT %(n)s
+                 ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id LIMIT %(n)s
             ), ph AS (
                 -- a label the question quotes ("Government Bond") is a third vote
-                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC) AS r
+                SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id) AS r
                   FROM chunks c JOIN documents d ON d.id = c.document_id,
                        to_tsquery('english', %(ph)s) q
                  WHERE %(has_p)s AND d.searchable AND c.tsv @@ q
                    AND (%(doc)s::uuid IS NULL OR c.document_id = %(doc)s::uuid)
-                 ORDER BY ts_rank_cd(c.tsv, q) DESC LIMIT %(n)s
+                 ORDER BY ts_rank_cd(c.tsv, q) DESC, c.ordinal, c.id LIMIT %(n)s
             ), fused AS (
                 SELECT id, sum(1.0 / (60 + r)) AS score
                   FROM (SELECT * FROM vec UNION ALL SELECT * FROM kw UNION ALL SELECT * FROM ph) x GROUP BY id
@@ -333,8 +333,8 @@ class PgFactStore(_TenantBound):
         the tenant's row-level security, with a 3-second limit. Every user
         value is a bind parameter; the SQL text comes only from this method.
         """
-        from src.facts.query import CHANGE_OPS, COLUMN_OPS, Computed, FactQueryResult
-        from src.facts.typed import normalize_period
+        from src.facts.query import CHANGE_OPS, COLUMN_OPS, Computed, FactQueryResult, comparable
+        from src.facts.typed import normalize_period, same_year_keys
 
         did = as_uuid(doc_id) if doc_id else None
         if doc_id and did is None:
@@ -346,13 +346,18 @@ class PgFactStore(_TenantBound):
              WHERE d.searchable AND f.value IS NOT NULL
                AND %(m)s <%% f.search_text
                AND (%(doc)s::uuid IS NULL OR f.document_id = %(doc)s::uuid)
-               AND (%(unit)s::text IS NULL OR f.unit = %(unit)s::text)
+               -- a statement often prints no currency: asked for ETB, a figure without a unit still counts
+               AND (%(unit)s::text IS NULL OR f.unit = %(unit)s::text OR (%(unit)s::text <> '%%' AND f.unit = ''))
                AND f.column_label ILIKE %(col)s
         """
 
         def period_clause(alias: str, i: int, params: dict, period: str) -> str:
             params[f"pk{i}"] = normalize_period(period)
             params[f"pl{i}"] = f"%{_escape_like(period)}%"
+            params[f"py{i}"] = same_year_keys(period)
+            return f"({as_asked(alias, i)} OR {alias}.period_key = ANY(%(py{i})s))"
+
+        def as_asked(alias: str, i: int) -> str:
             return f"(({alias}.period_key <> '' AND {alias}.period_key = %(pk{i})s) OR {alias}.column_label ILIKE %(pl{i})s)"
 
         with tenant_tx(self.tenant_id) as conn:
@@ -379,33 +384,45 @@ class PgFactStore(_TenantBound):
                      -- the row whose own label is the metric first: a table title can make
                      -- every row of a statement look equally similar to "profit before tax"
                      ORDER BY word_similarity(%(m)s, lower(coalesce(a.row_label, ''))) DESC,
-                              a.ws + b.ws DESC, a.confidence + b.confidence DESC
-                     LIMIT 3
+                              (a.table_id <> '' AND a.table_id = b.table_id) DESC,
+                              a.ws + b.ws DESC,
+                              -- "Food" before "Non-Food" for "food inflation"
+                              word_similarity(lower(a.metric), %(m)s) DESC, a.confidence + b.confidence DESC, a.page_number,
+                              a.table_id, a.row_index, a.col_index, b.col_index
+                     LIMIT 40
                     """,
                     params,
                 ).fetchall()
                 out = FactQueryResult(spec, [])
+                sides: list[FactRecord] = []
                 for r in rows:
                     a, b = _fact_from_row(r, "a_"), _fact_from_row(r, "b_")
+                    sides += [f for f in (a, b) if f.id not in {x.id for x in sides}]
                     value = r[spec.op]
-                    if value is None:
+                    if value is None or not comparable(a, b):
                         continue
+                    if len(out.computed) == 3:
+                        break
                     p1, p2 = spec.periods
                     formula = f"{p2} - {p1}" if spec.op == "difference" else f"({p2} - {p1}) / |{p1}| x 100"
                     out.facts += [a, b]
                     out.computed.append(
                         Computed(round(float(value), 4), "%" if spec.op == "percent_change" else a.unit, formula, [a.id, b.id])
                     )
+                if not out.computed:  # no two columns of the same kind: the figures themselves still help
+                    out.facts = sides[:6]
                 return out
 
             params = dict(base)
-            where = ""
+            where = asked_first = ""
             if spec.periods:
                 where = "WHERE " + " OR ".join(period_clause("c", i, params, p) for i, p in enumerate(spec.periods))
+                asked_first = "(" + " OR ".join(as_asked("c", i) for i in range(len(spec.periods))) + ") DESC, "
             params["limit"] = spec.limit
             ranked = conn.execute(
                 f"WITH c AS ({candidates}) SELECT * FROM c {where}"
-                " ORDER BY ws DESC, confidence DESC, page_number LIMIT %(limit)s",
+                f" ORDER BY ws DESC, {asked_first}confidence DESC, page_number,"
+                " table_id = '', table_id, row_index, col_index LIMIT %(limit)s",
                 params,
             ).fetchall()
             facts = [_fact_from_row(r) for r in ranked]

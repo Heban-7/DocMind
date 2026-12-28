@@ -8,7 +8,7 @@ import styles from "./Landing.module.css";
 import { ASK_ID, clamp, GO_HOME, isSmall, prefersReducedMotion, readLift, span } from "./motion";
 import ReportPage from "./ReportPage";
 import type { SavedAnswer } from "./saved-answers";
-import { startSky, type Live } from "./sky";
+import { startSky, type Live } from "./sky-scene";
 
 const PAGE_NUMBERS = [1, 2, 3, 4];
 

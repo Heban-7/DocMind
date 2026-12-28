@@ -6,7 +6,7 @@
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Next.js 15+](https://img.shields.io/badge/Next.js-15.0+-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-FF6F00.svg)](https://langchain-ai.github.io/langgraph/)
 [![Postgres + pgvector](https://img.shields.io/badge/Storage-Postgres%20%2B%20pgvector-336791.svg)](https://github.com/pgvector/pgvector)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
@@ -18,7 +18,7 @@
 
 </div>
 
-> **Status: V2 rebuild in progress (November 2026).** An independent audit found that several V1 claims were not backed by measurements, so they have been removed from this README. V2 is being rebuilt milestone by milestone, and each milestone ships with before-and-after numbers from a reproducible evaluation suite.
+> **Status (December 2026):** the V2 rebuild is feature-complete. It runs locally with one command, and [`deploy/`](deploy/README.md) puts it online on one small server. Every number in this README comes from the reproducible evaluation suite in [`evaluation/`](evaluation).
 
 ---
 
@@ -30,6 +30,7 @@
 - [Heterogeneous Corpus Benchmarks](#-heterogeneous-corpus-benchmarks)
 - [Repository Directory Structure](#-repository-directory-structure)
 - [Quickstart & Installation Guide](#-quickstart--installation-guide)
+- [Putting it online](#-putting-it-online)
 - [API & CLI Usage Reference](#-api--cli-usage-reference)
 - [The FDE "Master Thinker" Rubric & Compliance](#-the-fde-master-thinker-rubric--compliance)
 - [Contributing & License](#-contributing--license)
@@ -123,20 +124,21 @@ flowchart TD
 - **Structural Integrity Protection**: Tables, bulleted clauses, and section hierarchies are never fragmented across chunk boundaries. Table headers are dynamically injected into sub-chunk schemas to ensure zero contextual drift.
 
 ### 4. Hybrid Retrieval and the PageIndex
-- **Hybrid Search**: Every chunk is embedded and keyword-indexed together with its document title and section path. A question is answered from pgvector similarity and Postgres full-text matches fused by reciprocal rank fusion, with quoted labels ("Government Bond") and references ("Table 3") as phrase votes. On the golden set the answer is in the top 5 chunks for 87% of questions (vectors alone: 74%).
+- **Hybrid Search**: Every chunk is embedded and keyword-indexed together with its document title and section path. A question is answered from pgvector similarity and Postgres full-text matches fused by reciprocal rank fusion, with quoted labels ("Government Bond") and references ("Table 3") as phrase votes. On the golden set the answer is in the top 5 chunks for 85% of questions (vectors alone: 74%).
 - **PageIndex**: A tree of the document's sections, built from real heading levels and kept in page order, lets the agent shortlist sections by heading.
 
 ### 5. Structured FactTable & SQL Query Execution
 - **Fact Lookup**: Numeric facts extracted from tables are stored in Postgres and looked up by metric and period with parameterised queries (the model never writes SQL).
-- **Coming in V2 (milestone M5)**: Typed values with sign, unit and scale, and arithmetic done in SQL instead of by the LLM.
+- **Typed Values**: Each fact keeps its sign, unit, scale and period, and changes, sums and shares are computed in SQL from the cited cells, not by the LLM.
 
 ### 6. Zero-Trust Audit Mode (Anti-Hallucination Guardrail)
-- **Claim Checking (CLI)**: `run_query.py --audit` checks a claim against retrieved evidence and returns verified or unverifiable. Wiring it into the web app, with a deterministic verifier, is V2 milestone M7.
+- **Claim Checking (CLI)**: `run_query.py --audit` checks a claim against retrieved evidence and returns verified or unverifiable. In the web app, "Strict citations" keeps only sentences that cite a page.
+- **Deterministic Verifier**: Every number in an answer is looked up in the evidence it cites; a sentence whose figure is not there is removed.
 - **Refusal on Missing Evidence**: When retrieval finds nothing usable, the agent answers "Unverifiable / Source Not Found" instead of guessing.
 
 ### 7. Spatial Provenance & Bounding Box (BBox) Citations
-- **Page Citations**: Answers carry inline `[Page X]` badges for the cited pages. Box-level highlights on the page arrive in V2 (milestones M2 and M9).
-- **PDF Evidence Viewer**: Clicking a citation opens the source PDF at the cited page.
+- **Numbered Evidence Marks**: Every figure in an answer carries a mark for the evidence behind it.
+- **PDF Evidence Viewer**: Clicking a mark opens the source page beside the chat with a box around the printed figure and its row label.
 
 ### 8. Conversational State Memory & Multi-Tenant Data Isolation
 - **LangGraph Session Checkpointing**: Conversational memory in Postgres (LangGraph `PostgresSaver`), keyed by tenant and thread.
@@ -146,13 +148,35 @@ flowchart TD
 
 ## 📊 Heterogeneous Corpus Benchmarks
 
-The benchmark figures previously shown here were not produced by a reproducible evaluation, so they have been removed. V2 milestone M1 adds an evaluation suite with a golden set drawn from this corpus. Results will be published here together with the command that reproduces them.
+Measured on 25 real reports (1,237 pages: annual reports, scanned audits, mixed technical reports, statistics tables, Amharic scans) with 184 labelled figures and 142 questions. Scoring is deterministic, with no model as judge. The labels were drafted with software and no person has confirmed them yet.
 
---- | :--- | :--- | :--- | :--- | :--- |
-| **Class A: Native Multi-Column** | Commercial Bank of Ethiopia (CBE) Annual Report 2023–24 | `Strategy B (Layout-Aware)` | **98.4%** | **99.1% / 98.6%** | ~$0.002 |
-| **Class B: Scanned / Historical** | Development Bank of Ethiopia (DBE) Audit Report 2023 | `Strategy C (Vision VLM)` | **96.2%** | **97.8% / 96.4%** | ~$0.018 |
-| **Class C: Mixed Technical** | Foreign Trade Agreement (FTA) Implementation Survey | `Strategy B + A Hybrid` | **99.0%** | **99.4% / 99.0%** | ~$0.003 |
-| **Class D: Numerical Structured** | Ministry of Finance Import Tax Expenditure Report | `Strategy B (FactTable SQL)` | **99.7%** | **100.0% / 99.8%** | ~$0.004 |
+**Reading the page**
+
+| Document class | Figures | Printed correctly on the right page | Stored with the right value |
+| :--- | :--- | :--- | :--- |
+| A: annual reports | 76 | 100.0% | 98.7% |
+| B: scanned | 34 | 94.1% | 88.2% |
+| C: mixed technical | 26 | 100.0% | 100.0% |
+| D: table-heavy | 39 | 100.0% | 100.0% |
+| E: Amharic scans | 9 | 66.7% | 55.6% |
+| **All** | **184** | **97.3%** | **95.1%** |
+
+**Answering questions** (gpt-4o-mini)
+
+| Metric | Result |
+| :--- | :--- |
+| Questions answered correctly | 85.9% of 142 |
+| Unanswerable questions correctly refused | 96.0% |
+| Citations on a page that prints the answer | 90% |
+| Box on the printed figure, for right answers whose figure has a box | 95.7% |
+| Time to first word / whole answer, median | 1.1 s / 2.3 s |
+| Model cost per question | $0.00056 |
+
+**Speed on 2 CPU cores, no graphics card**: a 161-page annual report can be asked about after 6 seconds and is fully read, tables and scans included, after 9.7 minutes.
+
+**Fixed fields**: F1 of 97.8% on 20 invoices and 97.5% on 20 financial statements.
+
+The full reports, with the commands that reproduce them, are in [`evaluation/reports`](evaluation/reports): [answers and citations](evaluation/reports/whole-app-check.md), [speed](evaluation/reports/m4-speed.md), [invoices](evaluation/reports/m8-invoice-fields.md), [financial statements](evaluation/reports/m8-statement-fields.md).
 
 ---
 
@@ -194,7 +218,7 @@ Documents, chunks, vectors, facts, page indexes, users and chat memory live in P
 
 ### Prerequisites
 - **Python**: `3.13` or higher (managed via [`uv`](https://github.com/astral-sh/uv))
-- **Node.js**: `18.0+` & `npm`
+- **Node.js**: `20.9+` & `npm`
 - **Docker**: for the local Postgres 17 + pgvector database
 
 ### Step 1: Clone Repository & Configure Environment
@@ -251,6 +275,19 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+## 🌍 Putting it online
+
+The website runs on Vercel; the API, the worker, Postgres, HTTPS and the nightly backup run on one server with 2 cores and 8 GB of memory, ARM or x86, without a GPU. [`deploy/README.md`](deploy/README.md) goes through it step by step. On the server it comes down to:
+
+```bash
+git clone https://github.com/Heban-7/DocMind.git
+sudo bash DocMind/deploy/setup.sh
+```
+
+A public server has limits on sign-ups, wrong passwords, questions, reports, pages and model money. Every push builds the image for both kinds of processor, starts this same setup and uses it.
 
 ---
 
@@ -312,17 +349,16 @@ uv run python run_query.py --audit "Revenue was ETB 4.2 billion" --doc <document
 DocMind was designed to satisfy the rigorous Forward Deployed Engineer (FDE) Master Thinker specification:
 
 - ✅ **Content Hashes**: Every chunk carries a SHA-256 hash of its text.
-- ⏳ **Escalation Guards**: Per-page quality checks that re-run a failing page with a stronger engine arrive in V2 milestone M2.
-- ⏳ **Externalized Rules**: Thresholds live in `src/config.py` today; YAML rules arrive with milestone M2.
-- ⏳ **Evidence Verification**: A deterministic check that every number in an answer appears in its cited evidence arrives in milestone M7.
+- ✅ **Escalation Guards**: A page that ends without readable text is read again with a stronger engine, and flagged for review if that fails too.
+- ✅ **Evidence Verification**: A deterministic check that every number in an answer appears in its cited evidence.
 
 ---
 
 ## 📜 Contributing & License
 
-Contributions are welcome! Please review our [CONTRIBUTING.md](CONTRIBUTING.md) guide before submitting pull requests.
+Contributions are welcome: open an issue or a pull request.
 
-Distributed under the **Apache 2.0 License**. See `LICENSE` for more information.
+Distributed under the [Apache 2.0 License](LICENSE).
 
 ---
 

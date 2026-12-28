@@ -15,10 +15,11 @@ from dataclasses import dataclass
 
 from src.document.model import Block, BlockType, DocumentModel, Page, Table
 from src.facts.models import FactRecord
-from src.facts.numbers import Number, find_numbers, find_period, looks_like_year, parse_cell, scale_and_currency, states_percent
+from src.facts.numbers import PERIOD, Number, find_numbers, find_period, looks_like_year, parse_cell, scale_and_currency, states_percent
 
 _ALPHA = re.compile(r"[A-Za-z\u1200-\u137F]")
 _WS = re.compile(r"\s+")
+_CURRENCY_TAIL = re.compile(r"(?:\b(?:ETB|Birr|Br\.?|USD|US\$|EUR|GBP)|[$€£])\s*$", re.IGNORECASE)
 _LABEL_TAIL = re.compile(
     r"\b(?:was|were|is|are|of|at|to|by|from|with|reached|totalled|totaled|amounted|stood|grew|rose|fell|"
     r"increased|decreased|declined|about|approximately|nearly|over|under|around|an?|the|and|in|for|on)\s*$",
@@ -50,6 +51,21 @@ def normalize_period(text: str) -> str:
         return f"{q.group(1)} {q.group(2)}"
     y = re.search(r"(?:19|20)\d{2}", t)
     return y.group(0) if y else ""
+
+
+def same_year_keys(period: str) -> list[str]:
+    """Other keys for the same fiscal year: ``2022/23`` is also printed as the year it ended in.
+
+    A statement heads its columns "2023" or "30 June 2023" where the question (and the
+    report's own text) says 2022/23, and the other way round.
+    """
+    key = normalize_period(period)
+    m = re.fullmatch(r"((?:19|20)\d{2})/(\d{2})", key)
+    if m:
+        end = str(int(m.group(1)) + 1)
+        return [end, f"june {end}", f"july {end}"] if end.endswith(m.group(2)) else []
+    m = re.fullmatch(r"(?:june |july )?((?:19|20)\d{2})", key)
+    return [f"{int(m.group(1)) - 1}/{m.group(1)[2:]}"] if m else []
 
 
 # --- Tables --------------------------------------------------------------------
@@ -125,6 +141,75 @@ def _cell_box(table: Table, row: int, col: int) -> list[float] | None:
     return None
 
 
+def _only_period(label: str) -> bool:
+    """Is a row headed by nothing but its period ("September- EFY 2017", "FY 2022/23")?"""
+    return bool(PERIOD.search(label)) and not re.search(r"[^\W\d_]{2,}", _PERIOD_WORDS.sub(" ", PERIOD.sub(" ", label)))
+
+
+_PERIOD_WORDS = re.compile(r"\b(?:FY|EFY|G\.?C|E\.?C|year|ended|ending|as at|june|july)\b", re.IGNORECASE)
+
+
+_MONTH_ONLY = re.compile(
+    r"^\W*(?:january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\W*$",
+    re.IGNORECASE,
+)
+
+
+def _period_keys(text: str) -> set[str]:
+    """The different periods a text names; the two notations of one fiscal year count once."""
+    keys: set[str] = set()
+    for m in PERIOD.finditer(text or ""):
+        key = normalize_period(m.group(0))
+        if key and not keys & {key, *same_year_keys(key)}:
+            keys.add(key)
+    return keys
+
+
+def _swallowed(text: str, n: Number) -> bool:
+    """Is this an amount that ran into the label, not part of it ("Laptop, 14 inch, 16 GB RAM")?"""
+    return bool(re.search(r",\d{3}|\d{4}", n.text)) or ("." in n.text and not _ALPHA.search(text[n.end :]))
+
+
+def _is_note_number(first: Number, second: Number, column: str) -> bool:
+    """A statement's "Note" column read into the first amount: "25.3 (20,131,583)"."""
+    return (
+        "note" in column.lower()
+        and 0 < first.value < 100
+        and len(re.sub(r"\D", "", first.text)) <= 3
+        and len(re.sub(r"\D", "", second.text)) >= 4
+    )
+
+
+_NOTE_COLUMN = re.compile(r"^\W*(?:notes?|ማስታወሻ)(?:\s*(?:no|ref)\.?)?\W*$", re.IGNORECASE)
+
+
+def _sure_amounts(text: str, found: list[Number]) -> list[Number]:
+    """What a scanned cell with several amounts and debris really states.
+
+    "11,527,708 $$ 1,527,708 |" is one amount read twice. "5,304,066 6,534,77;" holds two
+    rows, one of them cut: neither is a figure of this row for sure.
+    """
+    rest = text
+    for x in found:
+        rest = rest.replace(x.text, " ", 1)
+    if not rest.strip() or re.search(r"[^\W\d_]{3,}", rest):
+        return found  # clean, or a sentence
+    digits = [re.sub(r"\D", "", x.text) for x in found]
+    return found[:1] if len(digits[0]) >= 4 and all(len(d) <= 3 or d in digits[0] for d in digits[1:]) else []
+
+
+_RATIO = re.compile(r"\b(?:ratios?|margin|return on|yield|times|solvency)\b", re.IGNORECASE)
+_COUNT = re.compile(r"\b(?:number of|no\.? of|staff strength|headcount)\b", re.IGNORECASE)
+
+
+def _is_ratio_or_count(label: str, n: Number, scale: float) -> bool:
+    """A ratio or a head count in a table "in millions of Birr" is neither birr nor millions."""
+    if _COUNT.search(label):
+        return True
+    return scale > 1.0 and abs(n.value) < 1000 and bool(_RATIO.search(label))
+
+
 def facts_from_table(
     page: Page,
     table: Table,
@@ -152,6 +237,10 @@ def facts_from_table(
     if scale == 1.0 and not currency and previous is not None and table.continued_from:
         scale, currency = previous.scale, previous.currency
         table_percent = table_percent or previous.percent
+    above = _clean(_text_above(page, table, 1))
+    above = above if len(above) <= 200 else ""
+    if not caption and re.match(r"Table\s*\d", above, re.IGNORECASE):
+        caption = above  # a caption the engine took for a heading
     title = _clean(caption) or (previous.title if previous is not None and table.continued_from else "")
     label_col = _label_column(grid, n_header, table.n_cols)
 
@@ -166,17 +255,24 @@ def facts_from_table(
         for c, text in enumerate(row):
             if c == label_col:
                 # "Provision for Unearned Premium 260,239,974": a label cell that swallowed a value
-                inline = [x for x in find_numbers(text) if not looks_like_year(x)]
+                inline = [x for x in find_numbers(text) if not looks_like_year(x) and _swallowed(text, x)]
                 if inline and _ALPHA.search(text[: inline[0].start]):
                     label = _clean(text[: inline[0].start])
                     cells.extend((c, x, 0.7) for x in inline)
                 continue
             n = parse_cell(text)
+            if n is not None and c < len(labels) and _NOTE_COLUMN.match(labels[c]) and 0 < n.value < 100:
+                continue  # "Notes | 5" points to a note
             if n is not None:
                 cells.append((c, n, 1.0))
             elif any(ch.isdigit() for ch in text):
                 # "130,267,146 2,823,930": two columns merged into one cell
                 found = [x for x in find_numbers(text) if not looks_like_year(x)]
+                if len(found) > 1 and c < len(labels) and _is_note_number(found[0], found[1], labels[c]):
+                    cells.append((c, found[1], 1.0))  # "20 1,921,821,990": the note's number, then the amount
+                    found = found[2:]
+                if page.quality.engine == "ocr" and len(found) > 1:
+                    found = _sure_amounts(text, found)
                 cells.extend((c, x, 0.7) for x in found)
         if not cells:
             if label:
@@ -195,23 +291,34 @@ def facts_from_table(
             col_label = labels[c] if c < len(labels) else ""
             col_scale, col_currency = scale_and_currency(col_label)
             percent = n.percent or "%" in col_label or "percent" in col_label.lower() or (table_percent and not n.currency)
-            unit = "%" if percent else (n.currency or col_currency or currency)
-            fact_scale = 1.0 if percent else (col_scale if col_scale != 1.0 else scale)
+            plain = not percent and not n.currency and _is_ratio_or_count(label, n, max(scale, col_scale))
+            percent = percent or (not n.currency and abs(n.value) < 1000 and "%" in f"{label} {group}")
+            unit = "%" if percent else "" if plain else (n.currency or col_currency or currency)
+            fact_scale = 1.0 if percent or plain else (col_scale if col_scale != 1.0 else scale)
             period = find_period(col_label) or find_period(label) or find_period(title)
+            metric = label or group or col_label or "value"
+            table_title = title
+            if _MONTH_ONLY.match(label) and not find_period(col_label):
+                period = ""  # "August" in a table titled "June EFY2017": the title's month is not this row's
+            if _only_period(label) and len(_period_keys(label)) == 1 and _ALPHA.search(col_label):
+                # periods down the side: what is measured stands at the head of the column,
+                # and what the table is about often only in the line above it
+                metric, period = col_label, find_period(label)
+                table_title = title or above
             facts.append(
                 FactRecord(
                     doc_id=doc_id,
                     document_name=document_name,
-                    metric=label or group or col_label or "value",
+                    metric=metric,
                     row_label=label,
                     row_group=group,
                     column_label=col_label,
-                    table_title=title,
+                    table_title=table_title,
                     value=n.value,
                     value_text=n.text,
                     scale=fact_scale,
                     unit=unit,
-                    currency=n.currency or col_currency or currency,
+                    currency="" if percent or plain else n.currency or col_currency or currency,
                     period=period,
                     page_number=page.number,
                     table_id=table.table_id,
@@ -268,7 +375,7 @@ def _prose_label(sentence: str, start: int) -> str:
     before = sentence[:start]
     before = re.split(r"[;:,(]\s*(?=[^;:,(]*$)", before)[-1] if before.count(",") > 2 else before
     words = _clean(before).split()[-12:]
-    label = " ".join(words)
+    label = _CURRENCY_TAIL.sub("", " ".join(words)).rstrip()  # "revenue was USD" 4,250: the unit, not the label
     for _ in range(3):
         label = _LABEL_TAIL.sub("", label).strip(" :;,.-–")
     return label
@@ -344,4 +451,12 @@ def facts_from_model(model: DocumentModel, *, doc_id: str, document_name: str = 
                 )
                 if block.type not in (BlockType.HEADING, BlockType.TITLE) and _ALPHA.search(block.text):
                     previous_text = block.text[-200:]
-    return [f.model_copy(update={"period_key": normalize_period(f.period or f.column_label)}) for f in out]
+    return [f.model_copy(update={"period_key": _period_key(f)}) for f in out]
+
+
+def _period_key(f: FactRecord) -> str:
+    """The one period a figure is for; none for a span ("June EFY2016 - June EFY2017") or two side by side."""
+    heads = f.row_label if f.source == "table" and f.period and f.period in f.row_label and f.period not in f.column_label else ""
+    if len(_period_keys(heads)) > 1 and _only_period(heads):
+        return ""
+    return normalize_period(f.period or f.column_label)

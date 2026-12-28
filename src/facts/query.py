@@ -103,12 +103,42 @@ def word_similarity(query: str, text: str) -> float:
 
 
 def period_matches(f: FactRecord, period: str) -> bool:
+    from src.facts.typed import same_year_keys
+
+    return period_as_asked(f, period) or f.period_key in same_year_keys(period)
+
+
+def period_as_asked(f: FactRecord, period: str) -> bool:
     from src.facts.typed import normalize_period
 
     key = normalize_period(period)
     if key and key == f.period_key:
         return True
     return _norm(period) in _norm(f.column_label) or (bool(f.period) and _norm(period) in _norm(f.period))
+
+
+_YEARS = re.compile(r"(?:19|20)\d{2}(?:\s*[/\-–]\s*\d{2,4})?")
+# words of a column's heading that do not say what the column holds
+_COLUMN_NOISE = set(
+    """note notes restated audited unaudited year years ended end as at for the in of june july fy efy ethiopian birr etb usd
+    mn mln bn thousand thousands million millions billion billions""".split()
+)
+
+
+def column_kind(label: str) -> frozenset[str]:
+    """What a column holds, without its period: "Total 2023" -> {total}."""
+    words = re.findall(r"[^\W\d_]{2,}", _YEARS.sub(" ", (label or "").lower()))
+    return frozenset(w for w in words if w not in _COLUMN_NOISE)
+
+
+def comparable(a: FactRecord, b: FactRecord) -> bool:
+    """May a change be computed between these two cells? Total with Total, never Total with Life."""
+    return column_kind(a.column_label) == column_kind(b.column_label)
+
+
+def _place(f: FactRecord) -> tuple:
+    """Where a figure stands on its page, so that equal matches always come in the same order."""
+    return not f.table_id, f.table_id, f.row_index or 0, f.col_index or 0
 
 
 def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | None = None, threshold: float = 0.45) -> FactQueryResult:
@@ -119,10 +149,11 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
     ]
     pool = [(s, f) for s, f in pool if s >= threshold]
     if spec.unit:
-        pool = [(s, f) for s, f in pool if f.unit == spec.unit]
+        # a statement often prints no currency: asked for ETB, a figure without a unit still counts
+        pool = [(s, f) for s, f in pool if f.unit == spec.unit or (spec.unit != "%" and not f.unit)]
     if spec.column:
         pool = [(s, f) for s, f in pool if _norm(spec.column) in _norm(f.column_label)]
-    pool.sort(key=lambda t: (-t[0], -t[1].confidence, t[1].page_number))
+    pool.sort(key=lambda t: (-t[0], -t[1].confidence, t[1].page_number, *_place(t[1])))
 
     if spec.op in CHANGE_OPS:
         p1, p2 = spec.periods
@@ -132,10 +163,14 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
         for sa, a in a_side:
             for sb, b in b_side:
                 same_row = a.table_id and a.table_id == b.table_id and a.row_index == b.row_index
-                if a.id != b.id and a.doc_id == b.doc_id and a.unit == b.unit and (same_row or _norm(a.metric) == _norm(b.metric)):
+                if a.id != b.id and a.doc_id == b.doc_id and a.unit == b.unit and comparable(a, b) and (
+                    same_row or _norm(a.metric) == _norm(b.metric)
+                ):
                     pairs.append((sa + sb, a, b))
-        # the row whose own label is the metric first (as the SQL does)
-        pairs.sort(key=lambda t: (-word_similarity(spec.metric, t[1].row_label or ""), -t[0]))
+        # the row whose own label is the metric first, then two cells of one table (as the SQL does)
+        pairs.sort(key=lambda t: (
+            -word_similarity(spec.metric, t[1].row_label or ""), not (t[1].table_id and t[1].table_id == t[2].table_id), -t[0], -word_similarity(t[1].metric, spec.metric), t[1].page_number,
+        ))
         out = FactQueryResult(spec, [])
         for _, a, b in pairs[:3]:
             va, vb = a.absolute_value, b.absolute_value
@@ -147,10 +182,16 @@ def run_in_memory(facts: list[FactRecord], spec: FactQuery, *, doc_id: str | Non
                 continue
             out.facts += [a, b]
             out.computed.append(Computed(round(value, 4), "%" if spec.op == "percent_change" else a.unit, formula, [a.id, b.id]))
+        if not pairs:  # nothing to compute from: the figures themselves still help
+            out.facts = [f for _, f in (a_side[:3] + b_side[:3])]
         return out
 
     if spec.periods:
         pool = [(s, f) for s, f in pool if any(period_matches(f, p) for p in spec.periods)]
+        pool.sort(key=lambda t: (
+            -t[0], not any(period_as_asked(t[1], p) for p in spec.periods), -t[1].confidence, t[1].page_number,
+            *_place(t[1]),
+        ))
     if spec.op in COLUMN_OPS and pool:
         best = pool[0][1]
         column = [

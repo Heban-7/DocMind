@@ -4,7 +4,17 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def clean_email(value: str) -> str:
+    """The address without spaces around it; a clear message when it is not one."""
+    value = value.strip()
+    local, _, domain = value.partition("@")
+    host, _, end = domain.rpartition(".")
+    if not local or not host or not end or "@" in domain or any(c.isspace() for c in value):
+        raise ValueError("Enter an email address such as name@company.com.")
+    return value
 
 
 class HealthResponse(BaseModel):
@@ -17,7 +27,12 @@ class HealthResponse(BaseModel):
 class UserRegister(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str = Field(min_length=3, max_length=100, description="User email address")
-    password: str = Field(min_length=6, description="Password (min 6 characters)")
+    password: str = Field(min_length=6, max_length=200, description="Password (min 6 characters)")
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return clean_email(v)
 
 
 class UserLogin(BaseModel):
@@ -110,7 +125,7 @@ class UploadResponse(BaseModel):
     deduplicated: bool = Field(default=False, description="Same file was already in this account")
     stage: str = ""
     pages_done: int = 0
-    progress: float = Field(default=0.0, description="0-1, pages read so far")
+    progress: float = Field(default=0.0, description="0-1, share of the reading that is done; only grows")
     searchable: bool = False
 
 
@@ -153,8 +168,9 @@ class DocumentInfo(BaseModel):
     pages_needing_review: int = 0
     stage: str = Field(default="", description="queued | reading | layout | indexing | done | retrying | failed")
     pages_done: int = 0
-    progress: float = Field(default=0.0, description="0-1, pages read so far")
+    progress: float = Field(default=0.0, description="0-1, share of the reading that is done; only grows")
     searchable: bool = Field(default=False, description="Questions can already use this document")
+    suggested_schema: Optional[str] = Field(default=None, description="The form that fits this document, when it is clear")
     error: Optional[str] = None
 
 

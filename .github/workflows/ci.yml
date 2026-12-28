@@ -126,3 +126,75 @@ jobs:
             frontend/playwright-report/
           retention-days: 14
           if-no-files-found: ignore
+
+  # The server's image, on the two kinds of machine it may run on, started with
+  # the production setup in deploy/ and used like a visitor would.
+  image:
+    name: Server image (${{ matrix.arch }})
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/heban-7/docmind
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: docmind:test
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=DocMind server: the API and the worker that reads the reports
+            org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      - name: Use it like a visitor would
+        run: |
+          docker image ls docmind:test
+          python3 deploy/smoke/run.py
+        env:
+          DOCMIND_IMAGE: docmind:test
+
+      - name: Keep the image for publishing
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag docmind:test "$IMAGE:${{ github.sha }}-${{ matrix.arch }}"
+          docker push -q "$IMAGE:${{ github.sha }}-${{ matrix.arch }}"
+
+  # Servers look for a new "latest" every 15 minutes (deploy/update.sh), so it
+  # only moves when everything above has passed.
+  publish:
+    name: Publish the server image
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [backend, frontend, public-pages, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/heban-7/docmind
+    steps:
+      - name: Join both machines' images under one name
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" \
+            "$IMAGE:${{ github.sha }}-amd64" "$IMAGE:${{ github.sha }}-arm64"

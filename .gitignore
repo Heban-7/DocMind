@@ -31,3 +31,9 @@ notes.txt
 
 # Evaluation run outputs (raw system outputs, local data)
 evaluation/runs/
+
+# The server (deploy/): its secrets and backups
+deploy/.env
+deploy/backups/
+deploy/.update.lock
+deploy/.bad-image

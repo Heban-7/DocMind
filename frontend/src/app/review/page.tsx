@@ -12,6 +12,9 @@ import { displayFileName } from "@/lib/boxes";
 import { fieldsPath } from "@/lib/paths";
 import type { ExtractedField, ReviewItem, SchemaInfo } from "@/lib/types";
 
+const groupKey = (i: ReviewItem) => `${i.document_id}/${i.schema}`;
+const itemKey = (i: ReviewItem) => `${groupKey(i)}/${i.field}`;
+
 /** Every field the extractor was unsure of, across the account's documents. */
 export default function ReviewPage() {
   const [items, setItems] = useState<ReviewItem[] | null>(null);
@@ -24,13 +27,14 @@ export default function ReviewPage() {
     fetchSchemas().then(setSchemas).catch(() => setSchemas([]));
   }, []);
 
-  const byDoc = useMemo(() => {
+  // one card per report and schema: a report can be read with several
+  const groups = useMemo(() => {
     const out = new Map<string, ReviewItem[]>();
-    for (const it of items || []) out.set(it.document_id, [...(out.get(it.document_id) || []), it]);
-    return Array.from(out.values());
+    for (const it of items || []) out.set(groupKey(it), [...(out.get(groupKey(it)) || []), it]);
+    return Array.from(out.entries());
   }, [items]);
 
-  const left = (items || []).filter((i) => !done[`${i.document_id}/${i.field}`]).length;
+  const left = (items || []).filter((i) => !done[itemKey(i)]).length;
   const label = (name: string) => schemas.find((s) => s.name === name)?.label || name;
 
   return (
@@ -68,13 +72,13 @@ export default function ReviewPage() {
         </p>
       )}
       <div className="space-y-4">
-        {byDoc.map((fields) => {
+        {groups.map(([group, fields]) => {
           const d = fields[0];
           return (
-            <Card key={d.document_id} title={`${displayFileName(d.file_name)} · ${label(d.schema)}`}>
+            <Card key={group} title={`${displayFileName(d.file_name)} · ${label(d.schema)}`}>
               <ul className="divide-y divide-rule">
                 {fields.map((f) => {
-                  const key = `${f.document_id}/${f.field}`;
+                  const key = itemKey(f);
                   const status = done[key];
                   return (
                     <li key={key} className="py-2 flex flex-wrap items-start gap-3">

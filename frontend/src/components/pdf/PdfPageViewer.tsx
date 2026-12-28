@@ -25,9 +25,15 @@ export interface PdfPageViewerProps {
   onPageCount?: (n: number) => void;
   /** a public file to show instead of the account's document (the demo) */
   fileUrl?: string;
-  /** the citation's number, shown on the corner of its first box */
+  /** the citation's number, shown in the page margin beside its first box */
   mark?: number;
 }
+
+/**
+ * Pixels between a figure and its box: the frame must not touch the digits, nor the next
+ * row's when a wide page is drawn small.
+ */
+const air = (height: number) => Math.min(5, Math.max(2, 0.45 * height));
 
 /**
  * One PDF page with the cited regions drawn on it. The file is fetched once
@@ -135,21 +141,25 @@ export default function PdfPageViewer({ docId, page, onPageChange, boxes = [], b
                 loading={<div style={{ width, height: width * 1.3 }} className="bg-white animate-pulse" />}
               />
               {size &&
-                shown.map((b, i) => (
-                  <EvidenceBox
-                    key={i}
-                    n={i === 0 ? mark : undefined}
-                    tone={b.tone === "secondary" ? "secondary" : "primary"}
-                    label={b.label}
-                    draw
-                    style={{
-                      left: (b.x0 - 2) * scale,
-                      top: (b.top - 2) * scale,
-                      width: Math.max(6, (b.x1 - b.x0 + 4) * scale),
-                      height: Math.max(6, (b.bottom - b.top + 4) * scale),
-                    }}
-                  />
-                ))}
+                shown.map((b, i) => {
+                  const gap = air((b.bottom - b.top) * scale);
+                  return (
+                    <EvidenceBox
+                      key={i}
+                      n={i === 0 ? mark : undefined}
+                      markLeft={2 - (b.x0 * scale - gap)}
+                      tone={b.tone === "secondary" ? "secondary" : "primary"}
+                      label={b.label}
+                      draw
+                      style={{
+                        left: b.x0 * scale - gap,
+                        top: b.top * scale - gap,
+                        width: (b.x1 - b.x0) * scale + 2 * gap,
+                        height: (b.bottom - b.top) * scale + 2 * gap,
+                      }}
+                    />
+                  );
+                })}
             </div>
           </Document>
         )}

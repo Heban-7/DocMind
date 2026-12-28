@@ -4,6 +4,7 @@ Workers claim with ``FOR UPDATE SKIP LOCKED``, hold a lease they renew
 while working, and a job whose lease ran out (its worker died) is claimed
 again. Failed attempts are retried with a growing delay up to
 ``max_attempts``; after that the job and its document are marked failed.
+That includes a file that kills its worker every time: see ``give_up``.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from psycopg.types.json import Jsonb
 
 from src.db.pool import app_tx, tenant_tx
 
-LEASE_SECONDS = int(os.getenv("DOCMIND_JOB_LEASE_SECONDS", "300"))
+LEASE_SECONDS = int(os.getenv("DOCMIND_JOB_LEASE_SECONDS", "120"))
 RETRY_DELAY_SECONDS = int(os.getenv("DOCMIND_JOB_RETRY_SECONDS", "30"))
 
 
@@ -51,6 +52,37 @@ def enqueue(
         return str(c.execute(sql, args).fetchone()["id"])
 
 
+def _job(row: dict) -> Job:
+    return Job(
+        id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
+        document_id=str(row["document_id"]),
+        kind=row["kind"],
+        attempts=row["attempts"],
+        max_attempts=row["max_attempts"],
+        payload=dict(row.get("payload") or {}),
+    )
+
+
+def give_up(error: str) -> list[Job]:
+    """End the jobs whose worker died on their last attempt; returns them, so
+    the caller can mark what they were working on as failed."""
+    with app_tx() as conn:
+        conn.execute("SELECT set_config('app.worker', 'on', true)")
+        rows = conn.execute(
+            """
+            UPDATE jobs SET status = 'failed', error = %s, finished_at = now(), locked_until = NULL
+             WHERE id IN (
+                   SELECT id FROM jobs
+                    WHERE status = 'running' AND locked_until < now() AND attempts >= max_attempts
+                    FOR UPDATE SKIP LOCKED)
+            RETURNING id, tenant_id, document_id, kind, attempts, max_attempts, payload
+            """,
+            (error[:2000],),
+        ).fetchall()
+    return [_job(r) for r in rows]
+
+
 def claim(worker: str, *, lease_seconds: int = LEASE_SECONDS) -> Job | None:
     """Take the oldest runnable job, or one whose worker stopped renewing it."""
     with app_tx() as conn:
@@ -63,7 +95,7 @@ def claim(worker: str, *, lease_seconds: int = LEASE_SECONDS) -> Job | None:
              WHERE id = (
                    SELECT id FROM jobs
                     WHERE (status = 'queued' AND run_after <= now())
-                       OR (status = 'running' AND locked_until < now())
+                       OR (status = 'running' AND locked_until < now() AND attempts < max_attempts)
                     ORDER BY run_after, created_at
                     FOR UPDATE SKIP LOCKED
                     LIMIT 1)
@@ -71,17 +103,7 @@ def claim(worker: str, *, lease_seconds: int = LEASE_SECONDS) -> Job | None:
             """,
             (worker, lease_seconds),
         ).fetchone()
-    if row is None:
-        return None
-    return Job(
-        id=str(row["id"]),
-        tenant_id=str(row["tenant_id"]),
-        document_id=str(row["document_id"]),
-        kind=row["kind"],
-        attempts=row["attempts"],
-        max_attempts=row["max_attempts"],
-        payload=dict(row.get("payload") or {}),
-    )
+    return _job(row) if row is not None else None
 
 
 def renew(job: Job, worker: str, *, lease_seconds: int = LEASE_SECONDS) -> bool:

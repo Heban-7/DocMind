@@ -3,6 +3,7 @@ import { Atkinson_Hyperlegible_Mono, Noto_Sans_Ethiopic, Source_Serif_4, Wix_Mad
 
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/context/AuthContext";
+import { ChatProvider } from "@/context/ChatContext";
 import { UploadProvider } from "@/context/UploadContext";
 import "./globals.css";
 
@@ -67,7 +68,9 @@ export default function RootLayout({
       <body className="bg-paper text-ink font-sans overflow-x-hidden">
         <ThemeProvider>
           <AuthProvider>
-            <UploadProvider>{children}</UploadProvider>
+            <UploadProvider>
+              <ChatProvider>{children}</ChatProvider>
+            </UploadProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

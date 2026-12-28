@@ -161,3 +161,46 @@ def test_unknown_schema_and_other_tenants_documents_are_refused(client):
     assert client.post(f"/documents/{doc}/fields", headers=b, json={"schema": "invoice"}).status_code == 404
     assert client.get(f"/documents/{doc}/fields", headers=a).status_code == 404  # nothing extracted yet
     assert client.get("/exports/payslip.csv", headers=a).status_code == 404
+
+
+def test_unknown_schema_is_named_in_plain_words(client):
+    a = _account(client)
+    detail = client.get("/exports/payslip.csv", headers=a).json()["detail"]
+    assert detail.startswith("Unknown schema 'payslip'. Known: ") and "\\" not in detail and '"' not in detail
+
+
+def test_a_failed_reading_is_retried_and_only_then_shown_as_failed(client, monkeypatch):
+    from src.jobs import queue
+    from src.jobs.worker import run_job, run_once
+    from src.llm.errors import LLMError
+
+    a = _account(client)
+    doc = _ready_invoice(client, a)
+    client.post(f"/documents/{doc}/fields", headers=a, json={"schema": "invoice"})
+
+    def busy(*_a, **_k):
+        raise LLMError("slow down", kind="rate_limit", provider="openai")
+
+    monkeypatch.setattr("src.jobs.queue.RETRY_DELAY_SECONDS", 0)
+    with monkeypatch.context() as m:
+        m.setattr("src.schemas.service.extract_fields", busy)
+        run_job(queue.claim("w"), "w")
+        got = client.get(f"/documents/{doc}/fields", headers=a, params={"schema": "invoice"}).json()
+        assert got["status"] == "queued"  # the page keeps waiting: the worker tries again
+        run_once()
+    got = client.get(f"/documents/{doc}/fields", headers=a, params={"schema": "invoice"}).json()
+    assert got["status"] == "failed"
+    assert got["error"] == "OpenAI is rate-limiting requests. Please wait a moment and try again."
+
+
+def test_a_reading_that_cannot_start_does_not_stay_running(client, monkeypatch):
+    from src.jobs.worker import run_once
+
+    a = _account(client)
+    doc = _ready_invoice(client, a)
+    client.post(f"/documents/{doc}/fields", headers=a, json={"schema": "invoice"})
+    monkeypatch.setattr("src.jobs.queue.RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr("src.llm.factory.get_text_client", lambda *a, **k: None)
+    run_once()
+    got = client.get(f"/documents/{doc}/fields", headers=a, params={"schema": "invoice"}).json()
+    assert got["status"] == "failed" and "No LLM is configured" in got["error"]

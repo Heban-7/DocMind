@@ -23,7 +23,10 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
-from src.facts.numbers import Number, find_numbers, looks_like_year
+from src.document.model import UNREADABLE
+from src.facts.numbers import PERIOD, Number, find_numbers, looks_like_year, parse_cell
+from src.facts.query import column_kind
+from src.facts.typed import normalize_period, same_year_keys
 
 CITE = re.compile(r"\[E(\d{1,3})\]")
 _CITE_RUN = re.compile(r"(?:\s*\[E\d{1,3}\])+")
@@ -38,6 +41,7 @@ _LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
 _ABBREVIATIONS = ("e.c.", "no.", "co.", "ltd.", "inc.", "mr.", "ms.", "dr.", "vs.", "e.g.", "i.e.", "p.", "pp.", "s.c.", "plc.", "etc.")
 _SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\"“(\[]?[A-Zሀ-፿0-9*])|\n+")
 NOT_FOUND = "Not found in the document"
+NOT_READABLE = "not readable on the scan"  # what an answer says for a cell marked [unreadable]
 
 _QUESTION_STOP = set(
     """according what which who whom whose when where why how is are was were the a an of in on for to from by and or
@@ -157,6 +161,11 @@ def derived_change(n: Number, figures: list[Number]) -> bool:
     target = abs(n.value) * (1.0 if n.percent else n.scale)
     tol = 0.5 * (10 ** -_decimals(n)) * (1.0 if n.percent else n.scale) + 1e-9
     values = [f.value * f.scale for f in figures if not f.percent or n.percent]
+    # "from 19.6% to 12.1%, a decrease of 7.5 percentage points" (or "of 7.5%")
+    rates = [f.value for f in figures if f.percent]
+    points = 0.5 * 10 ** -_decimals(n) + 1e-9
+    if any(abs(abs(b - a) - abs(n.value)) <= points for i, a in enumerate(rates) for b in rates[i + 1:]):
+        return True
     for i, a in enumerate(values):
         for j, b in enumerate(values):
             if i == j:
@@ -226,7 +235,7 @@ def scope_terms(question: str) -> list[str]:
     terms: list[str] = []
     for m in re.finditer(r"(?<!\d)(?:19|20)\d{2}(?!\d)", q):
         terms.append(m.group(0))
-    words = re.findall(r"[A-Za-z][A-Za-z'’\-]+", q)
+    words = [re.sub(r"['’]s?$", "", w) for w in re.findall(r"[A-Za-z][A-Za-z'’\-]+", q)]  # "Ethiopian Re's premium"
     for i, w in enumerate(words):
         if not w[0].isupper() or w.removesuffix("'s").removesuffix("’s").isupper():  # "CBE's" is an acronym too
             continue
@@ -255,7 +264,225 @@ def missing_scope_terms(question: str, corpus_text: str) -> list[str]:
     letters = re.findall(r"[^\W\d_]", low)
     ethiopic = sum(1 for ch in letters if "ሀ" <= ch <= "፿")
     mostly_ethiopic = bool(letters) and ethiopic / len(letters) > 0.2
-    return [t for t in scope_terms(question) if t not in low and (t.isdigit() or not mostly_ethiopic)]
+    same_year = _same_years(question, low)
+    return [t for t in scope_terms(question) if t not in low and t not in same_year and (t.isdigit() or not mostly_ethiopic)]
+
+
+_FISCAL = re.compile(r"(?<!\d)((?:19|20)\d{2})\s*[/\-–]\s*(?:(?:19|20)?(\d{2}))(?!\d)")
+
+
+def _fiscal_years(text: str) -> dict[str, str]:
+    """``2022/23`` -> ``{"2022": "2023"}``: the year each fiscal year starts and ends in."""
+    out = {}
+    for start, end in _FISCAL.findall(text or ""):
+        year = str(int(start) + 1)
+        if year.endswith(end):
+            out[start] = year
+    return out
+
+
+def _printed(year: str, text: str) -> bool:
+    """Is the year printed on its own ("2023", "30 June 2023"), not as part of 2023/24 or of a figure?"""
+    return bool(re.search(rf"(?<![\d,./\-–]){year}(?![\d,]|\s*[/\-–]\s*\d|\.\d)", text or ""))
+
+
+def _same_years(question: str, text: str) -> set[str]:
+    """Years of the question that the text gives in the other notation: 2022/23 as "2023", 2023 as "2022/23"."""
+    asked = _fiscal_years(question)
+    ends = set(_fiscal_years(text).values())
+    out = {start for start, end in asked.items() if _printed(end, text)}
+    out |= {end for start, end in asked.items() if start in out or end in ends}
+    return out | {y for y in re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", question or "") if y in ends}
+
+
+def year_notes(question: str, evidence: list[str]) -> list[str]:
+    """What to tell the model when the evidence heads its columns with the year a fiscal year ended in."""
+    notes = []
+    for start, end in _fiscal_years(question).items():
+        name = f"{start}/{end[2:]}"
+        if any(_printed(end, t) and name not in t for t in evidence):
+            notes.append(f"A column or date headed {end} in the evidence is the fiscal year {name} (the year that ended in {end}).")
+    if any(UNREADABLE in t for t in evidence):
+        notes.append(
+            f"A cell marked {UNREADABLE} could not be read on the scan. Say so for that figure; "
+            "never give the figure of another column or row in its place."
+        )
+    return notes
+
+
+# --- a refusal that holds the answer ------------------------------------------------
+
+_INSTEAD = re.compile(r"\b(?:it|the (?:document|report))\s+(?:only\s+)?reports?\s+(?P<what>.+)$", re.IGNORECASE | re.DOTALL)
+_SAME_PERIOD = re.compile(r"\s*\bfor the same (?:period|years?)\b(?:,?\s*based on the computed data)?", re.IGNORECASE)
+# words of a question that say nothing about which figure it asks for
+_ASKING = _QUESTION_STOP | set(
+    """company bank value amount number many much state stated given say show recorded reported result be been it he
+    she they we our your my please tell me give between at end ending with under""".split()
+)
+
+
+def _period_keys(text: str) -> set[str]:
+    return {normalize_period(m.group(0)) for m in PERIOD.finditer(text or "")}
+
+
+def _asked_words(text: str) -> set[str]:
+    """What a text measures: its words without periods, names in capitals (CBE) and question words."""
+    words = re.findall(r"[^\W\d_]+", PERIOD.sub(" ", text or ""))
+    stems = {_stem(w) for w in words if len(w) > 1 and not (w.isupper() and w.isascii())}
+    return {w for w in stems if w not in _ASKING and w not in _MONTHS}
+
+
+def undo_refusal(question: str, answer: str) -> str | None:
+    """The answer inside a refusal that quotes exactly what was asked, else None.
+
+    Small models write "Not found in the document: profit before tax for 2022/23. It reports
+    profit before tax as Birr 219,014,151 instead for 2022/23". When the quoted statement names
+    everything the question asks about and its periods, it is the answer; the check then looks
+    its figures up in the evidence like any other sentence's.
+    """
+    from src.query.question import without_source
+
+    if not (answer or "").strip().lower().startswith(NOT_FOUND.lower()):
+        return None
+    m = _INSTEAD.search(answer)
+    if m is None or not re.search(r"\binstead\b", m.group("what"), re.IGNORECASE):
+        return None
+    what = m.group("what").strip()
+    plain, asked = strip_cites(what), without_source(question or "")
+    if not any(not looks_like_year(n) for n in find_numbers(plain)):
+        return None
+    named = answer[: m.start()].strip()[len(NOT_FOUND):].strip(" :.")
+    # "...: percentage change from 2018 to 2019. It reports -61.28% instead for the same period"
+    periods = _period_keys(strip_cites(named) if _SAME_PERIOD.search(plain) else plain)
+    if not all(_same_period(k, periods) for k in _period_keys(asked)):
+        return None
+    what = re.sub(r",?\s*\binstead\b", "", _SAME_PERIOD.sub("", what), flags=re.IGNORECASE)
+    what = re.sub(r"\s+([.,;])", r"\1", what)
+    if not _asked_words(_SAME_PERIOD.sub("", plain)) - {"birr", "instead"}:
+        # "...: profit before tax for 2022/23. It reports ETB 219,014,151 instead for ...": named before, not again
+        if not _asked_words(asked) <= _asked_words(named):
+            return None
+        return f"The document reports {named}: {what}"
+    if not _asked_words(asked) <= _asked_words(plain):
+        return None
+    return "The document reports " + what
+
+
+def _same_period(key: str, among: set[str]) -> bool:
+    """Is a period (as ``normalize_period`` writes it) among others, in either notation of a fiscal year?"""
+    return key in among or bool(among & set(same_year_keys(key)))
+
+
+# --- a figure from another year's column ---------------------------------------------
+
+_OTHER_YEAR = re.compile(
+    r"\b(?:previous|prior|preceding|earlier|last year|year before|before (?:that|(?:19|20)\d)|compar\w+|from|than|both|versus|vs)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class _Row:
+    cells: list[str]
+    periods: list[set[str]]  # of each column's heading
+    kinds: list[frozenset[str]]  # what each column holds, without its period
+    words: set[str]  # of its label
+
+
+def _table_rows(text: str) -> list[_Row]:
+    """The rows of the Markdown tables in a passage, with what heads each column."""
+    out: list[_Row] = []
+    header: list[str] | None = None
+    for line in (text or "").splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip(" \\|") for c in re.split(r"(?<!\\)\|", s)[1:]]
+        if header is None:
+            header = cells
+            periods = [_period_keys(c) for c in cells]
+            kinds = [column_kind(c) for c in cells]
+        elif not re.fullmatch(r"[|\s:\-]+", s):
+            out.append(_Row(cells, periods, kinds, _asked_words(" ".join(c for c in cells if parse_cell(c) is None))))
+    return out
+
+
+def right_columns(question: str, answer: str, evidence: list[str]) -> str:
+    """Put right a figure that the answer took from another year's column of the same row.
+
+    The check of a number only asks if the page prints it. A model that is asked for 2022/23
+    and copies the 2021/22 cell next to it passes that check, so here the heading of the
+    cell's column is compared with the period asked for. When the cell of that period could
+    not be read, the answer says so instead.
+    """
+    rows = [r for t in evidence for r in _table_rows(t)]
+    answer = (answer or "").replace(UNREADABLE, NOT_READABLE)
+    if not rows:
+        return answer
+    from src.query.question import without_source
+
+    question_periods = _period_keys(without_source(question or ""))
+    out = answer
+    for sentence in split_sentences(answer):
+        body = strip_cites(sentence)
+        named = _period_keys(body) or question_periods
+        if not named or _OTHER_YEAR.search(body):
+            continue
+        asked = min(named, key=lambda k: ("/" not in k, k))
+        if not all(_same_period(k, {asked}) or _same_period(asked, {k}) for k in named):
+            continue  # two years in one sentence: no telling which figure belongs to which
+        fixed = sentence
+        for n in claim_numbers(sentence):
+            if len(re.sub(r"\D", "", n.text)) < 3:
+                continue
+            about = _asked_words(body) | _asked_words(question)
+            cell = _asked_cell(n, asked, [r for r in rows if r.words & about], evidence)
+            if cell is None:
+                continue
+            fixed = fixed.replace(n.text.strip(), _as_stated(n, *cell), 1)
+        if fixed != sentence:
+            out = out.replace(sentence, fixed, 1)
+    return out
+
+
+def _asked_cell(n: Number, asked: str, rows: list[_Row], evidence: list[str]) -> tuple[str, str] | None:
+    """(the cell ``n`` was copied from, the same row's cell for the asked period), if they differ."""
+    found: tuple[str, str] | None = None
+    for row in rows:
+        for j, cell in enumerate(row.cells):
+            if not cell or j >= len(row.periods) or parse_cell(cell) is None or not EvidenceNumbers(cell).holds(n):
+                continue
+            here = row.periods[j]
+            if not here or len(here) > 1 or _same_period(asked, here) or any(asked in k for k in here):
+                return None  # it does stand under the asked period, or nothing says which
+            for k, periods in enumerate(row.periods):
+                if k != j and k < len(row.cells) and len(periods) == 1 and _same_period(asked, periods) and row.kinds[k] == row.kinds[j]:
+                    found = found or (cell, row.cells[k])
+    if found is None or (found[1] != UNREADABLE and parse_cell(found[1]) is None):
+        return None
+    # the same figure may be given for the asked period elsewhere: in words or as a looked-up cell
+    for text in evidence:
+        for line in text.splitlines():
+            periods = _period_keys(line)
+            if not line.strip().startswith("|") and (not periods or _same_period(asked, periods)) and EvidenceNumbers(line).holds(n):
+                return None
+    return found
+
+
+def _as_stated(n: Number, wrong: str, right: str) -> str:
+    """The asked cell's figure, written the way the answer wrote the wrong one ("ETB 232.6 million")."""
+    if right == UNREADABLE:
+        return NOT_READABLE
+    a, b = parse_cell(wrong), parse_cell(right)
+    printed = re.search(r"\d[\d,]*(?:\.\d+)?", n.text)
+    if abs(abs(n.value) - abs(a.value)) <= 1e-9 * max(1.0, abs(a.value)) or not a.value or printed is None:
+        figure = re.search(r"\d[\d,]*(?:\.\d+)?", b.text).group(0)
+    else:  # rounded or in another scale
+        figure = f"{abs(b.value) * abs(n.value / a.value):,.{_decimals(n)}f}"
+    text = n.text[: printed.start()] + figure + n.text[printed.end():] if printed else figure
+    text = text.replace("(", "").replace(")", "").replace("-", "").strip()
+    return re.sub(r"(?=\d)", "-", text, count=1) if b.value < 0 else text
 
 
 # --- the check ---------------------------------------------------------------------
@@ -284,7 +511,12 @@ def verify_answer(
     held: list[dict[int, list[str]]] = []  # per sentence: evidence number -> its figures
     refusal = (answer or "").strip().lower().startswith(NOT_FOUND.lower())
 
+    before: list[Number] = []  # the figures of the sentence before, and what it cites
+    cited_before: list[int] = []
     for sentence in split_sentences(answer):
+        if (shorter := _without_unsupported_clause(sentence, numbers, asked)) != sentence:
+            answer = answer.replace(sentence, shorter, 1)
+            sentence = shorter
         cited = [int(x) for x in CITE.findall(sentence)]
         valid = [c for c in cited if 1 <= c <= len(evidence)]
         check = SentenceCheck(text=sentence, cited=cited)
@@ -320,12 +552,16 @@ def verify_answer(
                 # a change the sentence derives from two figures it states: recompute it
                 if derived_change(n, found):
                     check.derived_numbers.append(n.text)
+                elif not found and derived_change(n, before):  # "This is a decrease of 7.5 percentage points."
+                    check.derived_numbers.append(n.text)
+                    supporting += valid or cited_before
                 elif asked.holds(n):
                     check.quoted_numbers.append(n.text)
                 else:
                     check.unsupported_numbers.append(n.text)
             check.final_cites = list(dict.fromkeys(supporting))
             check.status = "unsupported" if check.unsupported_numbers else "supported"
+            before, cited_before = found or before, check.final_cites
         elif valid:
             check.final_cites = list(dict.fromkeys(valid))
             check.status = "supported"
@@ -338,6 +574,8 @@ def verify_answer(
     kept = [c for c in checks if c.kept]
     removed = len(checks) - len(kept)
     facts_left = any(c.status == "supported" for c in kept)
+    if any(c.unsupported_numbers for c in checks) and not any(c.numbers for c in kept) and _ASKS_FIGURE.search(question or ""):
+        facts_left = False  # asked for a figure, and none of them held: what is left does not answer
     not_found = refusal or not facts_left
     if not_found and not refusal:
         reason = ", ".join(missing) if missing else "a statement the evidence supports"
@@ -363,6 +601,37 @@ def verify_answer(
         answer=kept_text, sentences=checks, cited=cited, removed=removed, not_found=not_found, missing_terms=missing,
         evidence_numbers=ev_numbers, evidence_claims=ev_claims,
     )
+
+
+_ASKS_FIGURE = re.compile(
+    r"\bhow (?:much|many)\b|\b(?:chang|increas|decreas|gr[eo]w|differen)\w*|\b(?:total|amount|number|rate|value|percentage) of\b",
+    re.IGNORECASE,
+)
+_CLAUSE = re.compile(r"[,;]\s+(?=[a-z])")
+
+
+def _without_unsupported_clause(sentence: str, evidence: list[EvidenceNumbers], asked: EvidenceNumbers) -> str:
+    """Cut ", a rise of 48%" when only that is not in the evidence, and keep the figures before it."""
+    body = strip_cites(sentence)
+    breaks = [m.start() for m in _CLAUSE.finditer(body)]
+    if not breaks:
+        return sentence
+    nums = claim_numbers(sentence)
+    held = [n for n in nums if any(ev.holds(n) for ev in evidence)]
+    wrong = [n.text for n in nums if n not in held and not asked.holds(n) and not derived_change(n, held)]
+    if not wrong or not held:
+        return sentence
+    ends = breaks[1:] + [len(body)]
+    clauses = [body[a:b] for a, b in zip(breaks, ends)]
+    main = body[: breaks[0]]
+    if any(w in main for w in wrong):
+        return sentence
+    keep = [c for c in clauses if not any(w in c for w in wrong)]
+    text = (main + "".join(keep)).rstrip(" .")
+    if not any(h.text in text for h in held):
+        return sentence
+    marks = "".join(f"[E{i}]" for i in dict.fromkeys(CITE.findall(sentence)))
+    return f"{text} {marks}." if marks else f"{text}."
 
 
 def body_of(sentence: str) -> str:

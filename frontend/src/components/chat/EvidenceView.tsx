@@ -266,6 +266,7 @@ export function EvidencePanel({
       const url = await fetchPdfLink(docId);
       // a ten-minute link for this document only; the sign-in token never goes in a URL
       if (tab) tab.location.href = `${url}#page=${shown}`;
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the API's address, not a page of this site
       else window.location.href = `${url}#page=${shown}`;
     } catch (e) {
       tab?.close();
