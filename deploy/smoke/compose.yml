@@ -7,6 +7,13 @@ services:
     volumes:
       - ./smoke:/smoke:ro
   worker: *faked
+  # Only on 127.0.0.1: some of GitHub's machines have a service of their own on
+  # 127.0.0.2:443, and then nothing can listen on port 443 of every address
+  # (github.com/actions/runner-images/issues/15496).
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
   fake-openai:
     image: ${DOCMIND_IMAGE:-ghcr.io/heban-7/docmind:latest}
     command: ["python", "/smoke/fake_openai.py"]

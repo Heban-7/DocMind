@@ -46,19 +46,6 @@ def compose(*args: str, data: bytes | None = None, check: bool = True) -> bytes:
     return run.stdout
 
 
-def start() -> None:
-    """Starts everything. Once a GitHub machine had port 443 taken by something
-    of its own, so a failed start says who listens where and is tried again."""
-    for wait in (15, 30, 0):
-        run = subprocess.run(["docker", "compose", "up", "-d"], cwd=DEPLOY, env=ENV, check=False)
-        if run.returncode == 0:
-            return
-        print("docker compose up failed. Listening on this machine:", flush=True)
-        subprocess.run("sudo -n ss -Hltnp || ss -Hltnp", shell=True, check=False)
-        time.sleep(wait)
-    raise SystemExit("docker compose up failed three times")
-
-
 def call(method: str, path: str, *, token: str = "", body=None, headers: dict | None = None):
     """Returns (status, headers, body as JSON or bytes)."""
     headers = dict(headers or {})
@@ -136,7 +123,7 @@ def memory() -> None:
 
 def use_it() -> None:
     started = time.monotonic()
-    start()
+    compose("up", "-d")
     wait_ready(300)
     print(f"ok    the server is ready over HTTPS after {time.monotonic() - started:.0f} s")
 
@@ -199,6 +186,7 @@ def main() -> None:
         failed = False
     finally:
         if failed:
+            subprocess.run("sudo -n ss -Hltnp || ss -Hltnp", shell=True, check=False)  # who listens where
             subprocess.run(["docker", "compose", "ps", "-a"], cwd=DEPLOY, env=ENV, check=False)
             subprocess.run(["docker", "compose", "logs", "--tail", "60", "api", "worker", "caddy", "backup"], cwd=DEPLOY, env=ENV, check=False)
         compose("run", "--rm", "-T", "--no-deps", "--entrypoint", "sh", "backup", "-c", "rm -f /backups/*", check=False)
