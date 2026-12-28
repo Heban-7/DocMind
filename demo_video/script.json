@@ -1,0 +1,255 @@
+{
+ "title": "DocMind demo",
+ "note": "The one source for the voice, the captions and the timing. 'say' is only given where the spoken words differ from the caption. 'tempo' below 1 slows a scene the voice reads too fast.",
+ "voice": {
+  "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+  "speaker": "Ryan",
+  "style": "A warm, confident product narrator. Calm and natural, medium pace, clear pronunciation, friendly and professional, as if explaining to a client across a table."
+ },
+ "scenes": [
+  {
+   "id": "hook",
+   "lines": [
+    {
+     "text": "This annual report is 161 pages long.",
+     "say": "This annual report is a hundred and sixty-one pages long."
+    },
+    {
+     "text": "Somewhere inside is the one number you need."
+    },
+    {
+     "text": "DocMind finds it in seconds,"
+    },
+    {
+     "text": "and shows you exactly where it's printed."
+    }
+   ]
+  },
+  {
+   "id": "problem",
+   "lines": [
+    {
+     "text": "If you work in finance, audit or research,"
+    },
+    {
+     "text": "you know the routine."
+    },
+    {
+     "text": "Long reports, dense tables, scanned pages,"
+    },
+    {
+     "text": "and hours spent hunting for figures"
+    },
+    {
+     "text": "and copying them out by hand."
+    },
+    {
+     "text": "You could ask a chatbot."
+    },
+    {
+     "text": "But it can hand you a confident number with no proof."
+    },
+    {
+     "text": "And when money is involved,"
+    },
+    {
+     "text": "one wrong number is expensive."
+    }
+   ]
+  },
+  {
+   "id": "intro",
+   "lines": [
+    {
+     "text": "DocMind was built for exactly this."
+    },
+    {
+     "text": "Hand over the report, ask in plain language,"
+    },
+    {
+     "text": "and every answer comes with its source."
+    }
+   ]
+  },
+  {
+   "id": "upload",
+   "tempo": 0.95,
+   "lines": [
+    {
+     "text": "Upload a report, and DocMind starts reading,"
+    },
+    {
+     "text": "page by page: the text, the tables, even the scans."
+    },
+    {
+     "text": "You don't have to wait until it's finished."
+    },
+    {
+     "text": "The first look takes seconds,"
+    },
+    {
+     "text": "so you can start asking right away."
+    }
+   ]
+  },
+  {
+   "id": "ask",
+   "lines": [
+    {
+     "text": "Let's ask for the bank's profit before tax,"
+    },
+    {
+     "text": "and how much it grew."
+    },
+    {
+     "text": "The answer arrives in moments:"
+    },
+    {
+     "text": "26.7 billion birr, up 20.6 percent.",
+     "say": "twenty-six point seven billion birr, up twenty point six percent."
+    },
+    {
+     "text": "Now look at these small gold numbers."
+    },
+    {
+     "text": "Each one is a piece of evidence."
+    },
+    {
+     "text": "Click one, and the page opens beside the answer,"
+    },
+    {
+     "text": "with a box around the exact place"
+    },
+    {
+     "text": "the figure came from."
+    },
+    {
+     "text": "You don't have to trust the answer."
+    },
+    {
+     "text": "You can check it."
+    }
+   ]
+  },
+  {
+   "id": "refuse",
+   "lines": [
+    {
+     "text": "And when the answer isn't in the report?"
+    },
+    {
+     "text": "Ask about branches in Kenya,"
+    },
+    {
+     "text": "and DocMind doesn't guess."
+    },
+    {
+     "text": "It says it isn't there,"
+    },
+    {
+     "text": "and tells you what the report does say."
+    }
+   ]
+  },
+  {
+   "id": "fields",
+   "tempo": 0.92,
+   "lines": [
+    {
+     "text": "It handles paperwork too."
+    },
+    {
+     "text": "Give it a scanned invoice,"
+    },
+    {
+     "text": "and it pulls out the supplier, the dates,"
+    },
+    {
+     "text": "every line and the total."
+    },
+    {
+     "text": "If it isn't sure about a value, it says so,"
+    },
+    {
+     "text": "and a person has the final word."
+    },
+    {
+     "text": "Then it's one click to Excel."
+    }
+   ]
+  },
+  {
+   "id": "engine",
+   "lines": [
+    {
+     "text": "Behind the scenes,"
+    },
+    {
+     "text": "every page takes the route that suits it."
+    },
+    {
+     "text": "Clean text is read directly."
+    },
+    {
+     "text": "Tables go through a layout model,"
+    },
+    {
+     "text": "and scans through text recognition."
+    },
+    {
+     "text": "Then every number in an answer"
+    },
+    {
+     "text": "is checked against the page it came from."
+    }
+   ]
+  },
+  {
+   "id": "results",
+   "lines": [
+    {
+     "text": "And the results are measured."
+    },
+    {
+     "text": "The first version answered 22 percent",
+     "say": "The first version answered twenty-two percent"
+    },
+    {
+     "text": "of our test questions correctly."
+    },
+    {
+     "text": "Today, it's 86 percent,",
+     "say": "Today, it's eighty-six percent,"
+    },
+    {
+     "text": "on 142 questions about 25 real reports.",
+     "say": "on a hundred and forty-two questions about twenty-five real reports."
+    },
+    {
+     "text": "And when a report didn't hold the answer,"
+    },
+    {
+     "text": "it said so 24 times out of 25.",
+     "say": "it said so twenty-four times out of twenty-five."
+    }
+   ]
+  },
+  {
+   "id": "close",
+   "lines": [
+    {
+     "text": "If your team loses hours inside long documents,"
+    },
+    {
+     "text": "DocMind can give that time back,"
+    },
+    {
+     "text": "with proof behind every number."
+    },
+    {
+     "text": "Let's talk about what it could do for yours."
+    }
+   ]
+  }
+ ]
+}

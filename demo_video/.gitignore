@@ -1,0 +1,10 @@
+# big or private files stay on this computer
+private/
+node_modules/
+capture/out/
+voice/.venv/
+voice/out/
+voice/own/*
+!voice/own/.gitkeep
+film/public/
+out/
