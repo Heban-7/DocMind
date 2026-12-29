@@ -20,7 +20,7 @@ uv pip install --python demo_video/voice/.venv qwen-tts faster-whisper soundfile
 ```
 
 The voice needs an NVIDIA graphics card with about 6 GB; install PyTorch's CUDA
-build there first. The voice model (Qwen3-TTS, Apache 2.0) downloads itself, 4.5 GB.
+build there first. The voice model (Qwen3-TTS, Apache 2.0) downloads itself, 4.5 GB, and as much again for `match.py`.
 
 ## Make it again
 
@@ -33,10 +33,20 @@ node demo_video/capture/render_page.mjs refinery 13
 node demo_video/capture/render_page.mjs home 11
 node demo_video/capture/render_page.mjs sky 16
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/speak.py
+demo_video/voice/.venv/Scripts/python.exe demo_video/voice/match.py
 demo_video/voice/.venv/Scripts/python.exe demo_video/voice/music.py
 node demo_video/film/render.mjs
 node demo_video/film/render.mjs poster
 ```
+
+## One steady voice
+
+`speak.py` made the first version, and its tone changed from scene to scene.
+`match.py` says everything in the voice of `voice/reference.wav`, the two scenes
+that sounded best, and keeps the takes whose pitch, tone and pace are nearest to
+it (`measure.py` prints those numbers). It takes the takes in `voice/out/parts`; add more
+with `--first 7 --takes 2 --parts ask-2,results-0`. To steer the whole film to another sound,
+replace `reference.wav` and the words in `reference.json`.
 
 ## Use another voice
 

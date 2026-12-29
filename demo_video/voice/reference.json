@@ -1,0 +1,9 @@
+{
+ "note": "The voice to match: the scenes 'intro' and 'refuse' of the first version (0:41 to 0:50 and 1:38 to 1:50), chosen by ear.",
+ "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+ "keep": [
+  "intro",
+  "refuse"
+ ],
+ "text": "Doc Mind was built for exactly this. Hand over the report, ask in plain language, and every answer comes with its source. And when the answer isn't in the report? Ask about branches in Kenya, and Doc Mind doesn't guess. It says it isn't there, and tells you what the report does say."
+}

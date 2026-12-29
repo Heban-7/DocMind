@@ -80,7 +80,7 @@ try {
       ...common,
       composition,
       codec: "h264",
-      crf: 19,
+      crf: 21,
       pixelFormat: "yuv420p",
       colorSpace: "bt709",
       x264Preset: "medium",
