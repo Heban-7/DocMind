@@ -186,6 +186,7 @@ def main() -> None:
         failed = False
     finally:
         if failed:
+            subprocess.run("sudo -n ss -Hltnp || ss -Hltnp", shell=True, check=False)  # who listens where
             subprocess.run(["docker", "compose", "ps", "-a"], cwd=DEPLOY, env=ENV, check=False)
             subprocess.run(["docker", "compose", "logs", "--tail", "60", "api", "worker", "caddy", "backup"], cwd=DEPLOY, env=ENV, check=False)
         compose("run", "--rm", "-T", "--no-deps", "--entrypoint", "sh", "backup", "-c", "rm -f /backups/*", check=False)

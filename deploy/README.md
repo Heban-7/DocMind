@@ -99,7 +99,7 @@ Run these in `~/DocMind/deploy` on the server.
 | Put a backup back | `sudo bash restore.sh 2027-01-31` |
 | Update now | `sudo bash update.sh` |
 
-**Updates** come by themselves. A change on `main` is tested and built by GitHub, and the server looks for a new image every 15 minutes. It backs up, switches over, and goes back to the version before if the new one does not come up. For this the image must be public once: on GitHub, open the package **docmind** under your profile's **Packages**, then **Package settings > Change visibility > Public**. While it is private, the setup builds the image on the server instead, and `update.sh` prints the commands for an update by hand.
+**Updates** come by themselves. A change on `main` is tested and built by GitHub, and the server looks for a new image every 15 minutes. It backs up, switches over, and goes back to the version before if the new one does not come up. This needs the image to be public. If the setup says that no ready-made image could be downloaded, open the package **docmind** under your GitHub profile's **Packages**, then **Package settings > Change visibility > Public**. While it is private, the setup builds the image on the server instead, and `update.sh` prints the commands for an update by hand.
 
 **Backups** are made at 01:30 UTC into `deploy/backups`: the database of the last 7 days and the files of the last 2. A deleted report is therefore gone from the backups after a week. They are on the same disk as DocMind, so they help against a mistake or a bad update, not against losing the server. For that, copy the folder somewhere else from time to time.
 

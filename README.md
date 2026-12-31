@@ -4,6 +4,8 @@
 
 **Transform unstructured corporate document chaos into auditable, spatially-indexed conversational intelligence, with every answer traced back to its source page.**
 
+### [▶ Try it live: doc-mind-et.vercel.app](https://doc-mind-et.vercel.app)
+
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
@@ -18,7 +20,7 @@
 
 </div>
 
-> **Status (December 2026):** the V2 rebuild is feature-complete. It runs locally with one command, and [`deploy/`](deploy/README.md) puts it online on one small server. Every number in this README comes from the reproducible evaluation suite in [`evaluation/`](evaluation).
+> **Status (December 2026):** the V2 rebuild is feature-complete. It is [live](https://doc-mind-et.vercel.app) on one small server ([how](deploy/README.md)), and it also runs locally with one command. Every number in this README comes from the reproducible evaluation suite in [`evaluation/`](evaluation).
 
 ---
 
